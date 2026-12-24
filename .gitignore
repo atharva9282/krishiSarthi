@@ -1,0 +1,16 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Maven
+**/target/
+
+# macOS
+.DS_Store
+
+# Logs
+*.log
+
+#vscode
+.vscode/

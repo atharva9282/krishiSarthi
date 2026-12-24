@@ -1,0 +1,28 @@
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: krishisaarthi-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
+      POSTGRES_USER: ${DB_USER:?DB_USER is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - krishisaarthi_postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${DB_USER} -d ${DB_NAME}
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  krishisaarthi_postgres_data:
