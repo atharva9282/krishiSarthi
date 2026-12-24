@@ -8,11 +8,11 @@
         <version>4.2.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
-    <groupId>com.chat</groupId>
+    <groupId>com.krishisaarthi</groupId>
     <artifactId>backend</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>backend</name>
-    <description>backend</description>
+    <name>krishisaarthi-backend</name>
+    <description>KrishiSaarthi core backend</description>
     <url/>
     <licenses>
         <license/>
