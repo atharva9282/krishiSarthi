@@ -232,6 +232,101 @@ class AssistantServiceTest {
         assertTrue(unclear.needsClarification());
     }
 
+    @Test
+    void appendsEscalationNoteWhenInsufficientEvidenceHasValidCitations() {
+        indexSampleDocument("pmfby-1", KnowledgeSource.PMFBY, true,
+                "PMFBY general overview.", new float[]{1f, 0f, 0f});
+        when(embeddingModel.embed("What is the exact state subsidy rate for onion under PMFBY?"))
+                .thenReturn(new float[]{1f, 0f, 0f});
+        stubChatClient(new RagModelOutput(
+                "The indexed document only provides a general overview and does not list state-specific rates.",
+                List.of("EVIDENCE_1"),
+                false, false, false
+        ));
+
+        ChatResponse response = assistantService.chat(
+                new ChatRequest("What is the exact state subsidy rate for onion under PMFBY?")
+        );
+
+        assertEquals("INSUFFICIENT_EVIDENCE", response.retrievalInfo().status());
+        assertFalse(response.retrievalInfo().grounded());
+        assertTrue(response.needsEscalation());
+        assertEquals(1, response.citations().size());
+        assertEquals("pmfby-1", response.citations().get(0).documentId());
+        assertTrue(response.answer().contains("The indexed document only provides a general overview"));
+        assertTrue(response.answer().contains(new UncertaintyEvaluator().escalationSuffix(Language.ENGLISH)));
+    }
+
+    @Test
+    void returnsInsufficientEvidenceMessageWithoutDuplicateNoteWhenNoCitations() {
+        indexSampleDocument("pmfby-1", KnowledgeSource.PMFBY, true,
+                "PMFBY general overview.", new float[]{1f, 0f, 0f});
+        when(embeddingModel.embed("What is the PMFBY payout timeline?"))
+                .thenReturn(new float[]{1f, 0f, 0f});
+        stubChatClient(new RagModelOutput(
+                "Not enough evidence to answer.",
+                List.of(),
+                false, false, false
+        ));
+
+        ChatResponse response = assistantService.chat(
+                new ChatRequest("What is the PMFBY payout timeline?")
+        );
+
+        String expected = new UncertaintyEvaluator().insufficientEvidenceMessage(Language.ENGLISH);
+        assertEquals("INSUFFICIENT_EVIDENCE", response.retrievalInfo().status());
+        assertTrue(response.needsEscalation());
+        assertTrue(response.citations().isEmpty());
+        assertEquals(expected, response.answer());
+    }
+
+    @Test
+    void doesNotAppendEscalationNoteWhenSufficientEvidenceWithValidCitations() {
+        indexSampleDocument("pmfby-1", KnowledgeSource.PMFBY, true,
+                "Kharif crop insurance premium is 2 percent.", new float[]{1f, 0f, 0f});
+        when(embeddingModel.embed("What is the PMFBY Kharif premium?"))
+                .thenReturn(new float[]{1f, 0f, 0f});
+        stubChatClient(new RagModelOutput(
+                "For Kharif crops under PMFBY, the premium is 2%.",
+                List.of("EVIDENCE_1"),
+                true, false, false
+        ));
+
+        ChatResponse response = assistantService.chat(new ChatRequest("What is the PMFBY Kharif premium?"));
+
+        assertEquals("GROUNDED", response.retrievalInfo().status());
+        assertTrue(response.retrievalInfo().grounded());
+        assertFalse(response.needsEscalation());
+        assertEquals(1, response.citations().size());
+        assertEquals("For Kharif crops under PMFBY, the premium is 2%.", response.answer());
+        assertFalse(response.answer().contains(new UncertaintyEvaluator().escalationSuffix(Language.ENGLISH)));
+    }
+
+    @Test
+    void doesNotDuplicateEscalationNoteWhenAnswerAlreadyContainsIt() {
+        indexSampleDocument("pmfby-1", KnowledgeSource.PMFBY, true,
+                "PMFBY general overview.", new float[]{1f, 0f, 0f});
+        when(embeddingModel.embed("What is the exact state subsidy rate for onion under PMFBY?"))
+                .thenReturn(new float[]{1f, 0f, 0f});
+        String suffix = new UncertaintyEvaluator().escalationSuffix(Language.ENGLISH);
+        String modelAnswer = "The excerpt lacks state-specific details. " + suffix;
+        stubChatClient(new RagModelOutput(
+                modelAnswer,
+                List.of("EVIDENCE_1"),
+                false, false, true
+        ));
+
+        ChatResponse response = assistantService.chat(
+                new ChatRequest("What is the exact state subsidy rate for onion under PMFBY?")
+        );
+
+        assertTrue(response.needsEscalation());
+        assertEquals(1, response.citations().size());
+        assertEquals(modelAnswer, response.answer());
+        int firstOccurrence = response.answer().indexOf(suffix);
+        assertEquals(firstOccurrence, response.answer().lastIndexOf(suffix));
+    }
+
     private void stubChatClient(RagModelOutput output) {
         when(chatClient.prompt()).thenReturn(requestSpec);
         when(requestSpec.call()).thenReturn(callResponseSpec);

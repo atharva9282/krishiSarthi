@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -133,6 +135,47 @@ class InMemoryVectorStoreRepositoryTest {
         assertEquals(1, store.deleteByDocumentId("doc-1"));
         assertEquals(0L, store.countAll());
         assertEquals(Optional.empty(), store.getConfiguredDimension());
+    }
+
+    @Test
+    void rejectsNullEmptyAndNullElementChunkListsWithoutModifyingStoredChunks() {
+        InMemoryVectorStoreRepository store = new InMemoryVectorStoreRepository();
+        DocumentMetadata meta = metadata("doc-1", KnowledgeSource.ICAR, "Crop", true);
+        VectorChunkRecord validChunk = chunk("doc-1:0", meta, 0, 1, "Initial valid chunk", new float[]{1f, 0f, 0f});
+        store.upsertDocumentChunks("doc-1", List.of(validChunk));
+
+        IllegalArgumentException nullListEx = assertThrows(
+                IllegalArgumentException.class,
+                () -> store.upsertDocumentChunks("doc-1", null)
+        );
+        assertTrue(nullListEx.getMessage().contains("must not be null or empty"));
+
+        IllegalArgumentException emptyListEx = assertThrows(
+                IllegalArgumentException.class,
+                () -> store.upsertDocumentChunks("doc-1", List.of())
+        );
+        assertTrue(emptyListEx.getMessage().contains("must not be null or empty"));
+
+        IllegalArgumentException nullFirstEx = assertThrows(
+                IllegalArgumentException.class,
+                () -> store.upsertDocumentChunks("doc-1", Collections.singletonList(null))
+        );
+        assertTrue(nullFirstEx.getMessage().contains("Chunk record must not be null"));
+
+        IllegalArgumentException nullLaterEx = assertThrows(
+                IllegalArgumentException.class,
+                () -> store.upsertDocumentChunks("doc-1", Arrays.asList(validChunk, null))
+        );
+        assertTrue(nullLaterEx.getMessage().contains("Chunk record must not be null"));
+
+        assertEquals(1L, store.countAll());
+        assertEquals(1, store.countByDocumentId("doc-1"));
+        assertEquals(Optional.of(3), store.getConfiguredDimension());
+        List<RetrievedChunk> results = store.similaritySearch(
+                new VectorSearchQuery(new float[]{1f, 0f, 0f}, 5, 0.5)
+        );
+        assertEquals(1, results.size());
+        assertEquals("Initial valid chunk", results.get(0).chunk().content());
     }
 
     private DocumentMetadata metadata(String id, KnowledgeSource source, String category, boolean active) {

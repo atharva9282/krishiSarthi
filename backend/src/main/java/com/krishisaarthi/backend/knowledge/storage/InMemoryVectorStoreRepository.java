@@ -41,7 +41,7 @@ public class InMemoryVectorStoreRepository implements VectorStoreRepository {
 
         String normalizedDocumentId = documentId.strip();
         Set<String> seenChunkIds = new HashSet<>();
-        int batchDimension = chunks.get(0).dimension();
+        Integer batchDimension = null;
 
         for (VectorChunkRecord record : chunks) {
             if (record == null) {
@@ -52,7 +52,9 @@ public class InMemoryVectorStoreRepository implements VectorStoreRepository {
                         "Chunk record document ID does not match target document ID: " + normalizedDocumentId
                 );
             }
-            if (record.dimension() != batchDimension) {
+            if (batchDimension == null) {
+                batchDimension = record.dimension();
+            } else if (record.dimension() != batchDimension) {
                 throw new IllegalArgumentException(
                         "Inconsistent vector dimension in batch: expected "
                                 + batchDimension + " but got " + record.dimension()

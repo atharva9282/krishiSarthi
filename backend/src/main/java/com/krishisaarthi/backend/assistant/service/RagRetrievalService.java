@@ -1,6 +1,7 @@
 package com.krishisaarthi.backend.assistant.service;
 
 import com.krishisaarthi.backend.knowledge.dto.RetrievedChunk;
+import com.krishisaarthi.backend.knowledge.dto.VectorChunkRecord;
 import com.krishisaarthi.backend.knowledge.dto.VectorSearchQuery;
 import com.krishisaarthi.backend.knowledge.model.DocumentMetadata;
 import com.krishisaarthi.backend.knowledge.repository.DocumentMetadataRepository;
@@ -70,12 +71,18 @@ public class RagRetrievalService {
         int filteredOut = 0;
 
         for (RetrievedChunk candidate : candidates) {
-            DocumentMetadata effectiveMetadata = resolveLatestMetadata(candidate.chunk().metadata());
-            if (effectiveMetadata == null || !effectiveMetadata.isEligibleForCitation(today)) {
+            Optional<DocumentMetadata> latestMetadata =
+                    metadataRepository.findById(candidate.chunk().metadata().documentId());
+            if (latestMetadata.isEmpty()) {
                 filteredOut++;
                 continue;
             }
-            valid.add(candidate);
+            DocumentMetadata effectiveMetadata = latestMetadata.get();
+            if (!effectiveMetadata.isEligibleForCitation(today)) {
+                filteredOut++;
+                continue;
+            }
+            valid.add(withLatestMetadata(candidate, effectiveMetadata));
         }
 
         double topScore = valid.isEmpty() ? 0.0 : valid.get(0).similarityScore();
@@ -89,9 +96,21 @@ public class RagRetrievalService {
         );
     }
 
-    private DocumentMetadata resolveLatestMetadata(DocumentMetadata snapshot) {
-        Optional<DocumentMetadata> latest = metadataRepository.findById(snapshot.documentId());
-        return latest.orElse(snapshot);
+    private RetrievedChunk withLatestMetadata(RetrievedChunk candidate, DocumentMetadata latestMetadata) {
+        VectorChunkRecord original = candidate.chunk();
+        if (original.metadata().equals(latestMetadata)) {
+            return candidate;
+        }
+        VectorChunkRecord refreshed = new VectorChunkRecord(
+                original.chunkId(),
+                latestMetadata,
+                original.chunkIndex(),
+                original.pageNumber(),
+                original.section(),
+                original.content(),
+                original.embedding()
+        );
+        return new RetrievedChunk(refreshed, candidate.similarityScore());
     }
 
     public int getTopK() {

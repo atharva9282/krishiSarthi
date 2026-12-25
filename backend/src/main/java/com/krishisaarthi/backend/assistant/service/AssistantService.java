@@ -132,11 +132,14 @@ public class AssistantService {
             finalAnswer = uncertaintyEvaluator.insufficientEvidenceMessage(language);
         } else if (needsEscalation) {
             status = "ESCALATION_REQUIRED";
-            finalAnswer = appendEscalationNote(finalAnswer, language);
         } else if (needsClarification) {
             status = "CLARIFICATION_NEEDED";
         } else {
             status = "GROUNDED";
+        }
+
+        if (needsEscalation) {
+            finalAnswer = appendEscalationNote(finalAnswer, language);
         }
 
         RetrievalInfoDto info = new RetrievalInfoDto(
