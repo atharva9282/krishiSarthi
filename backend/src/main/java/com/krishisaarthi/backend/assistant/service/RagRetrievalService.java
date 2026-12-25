@@ -1,0 +1,104 @@
+package com.krishisaarthi.backend.assistant.service;
+
+import com.krishisaarthi.backend.knowledge.dto.RetrievedChunk;
+import com.krishisaarthi.backend.knowledge.dto.VectorSearchQuery;
+import com.krishisaarthi.backend.knowledge.model.DocumentMetadata;
+import com.krishisaarthi.backend.knowledge.repository.DocumentMetadataRepository;
+import com.krishisaarthi.backend.knowledge.service.EmbeddingService;
+import com.krishisaarthi.backend.knowledge.storage.VectorStoreRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Retrieves top-K relevant, active, citation-eligible chunks using cosine similarity.
+ */
+@Service
+public class RagRetrievalService {
+
+    private final EmbeddingService embeddingService;
+    private final VectorStoreRepository vectorStoreRepository;
+    private final DocumentMetadataRepository metadataRepository;
+    private final int topK;
+    private final double minSimilarityThreshold;
+
+    @Autowired
+    public RagRetrievalService(
+            EmbeddingService embeddingService,
+            VectorStoreRepository vectorStoreRepository,
+            DocumentMetadataRepository metadataRepository,
+            @Value("${krishisaarthi.rag.top-k:5}") int topK,
+            @Value("${krishisaarthi.rag.similarity-threshold:0.65}") double minSimilarityThreshold
+    ) {
+        if (topK <= 0) {
+            throw new IllegalArgumentException("RAG top-K must be positive");
+        }
+        if (!Double.isFinite(minSimilarityThreshold)
+                || minSimilarityThreshold < -1.0
+                || minSimilarityThreshold > 1.0) {
+            throw new IllegalArgumentException("RAG similarity threshold must be within [-1.0, 1.0]");
+        }
+        this.embeddingService = embeddingService;
+        this.vectorStoreRepository = vectorStoreRepository;
+        this.metadataRepository = metadataRepository;
+        this.topK = topK;
+        this.minSimilarityThreshold = minSimilarityThreshold;
+    }
+
+    public RetrievalResult retrieve(String question) {
+        if (question == null || question.isBlank()) {
+            throw new IllegalArgumentException("Question must not be null or blank");
+        }
+
+        if (vectorStoreRepository.countAll() == 0) {
+            return new RetrievalResult(List.of(), 0, 0, 0.0, minSimilarityThreshold, true);
+        }
+
+        float[] queryEmbedding = embeddingService.embedQuery(question);
+        VectorSearchQuery query = new VectorSearchQuery(
+                queryEmbedding, topK, minSimilarityThreshold, true, null, null
+        );
+        List<RetrievedChunk> candidates = vectorStoreRepository.similaritySearch(query);
+
+        LocalDate today = LocalDate.now();
+        List<RetrievedChunk> valid = new ArrayList<>();
+        int filteredOut = 0;
+
+        for (RetrievedChunk candidate : candidates) {
+            DocumentMetadata effectiveMetadata = resolveLatestMetadata(candidate.chunk().metadata());
+            if (effectiveMetadata == null || !effectiveMetadata.isEligibleForCitation(today)) {
+                filteredOut++;
+                continue;
+            }
+            valid.add(candidate);
+        }
+
+        double topScore = valid.isEmpty() ? 0.0 : valid.get(0).similarityScore();
+        return new RetrievalResult(
+                List.copyOf(valid),
+                candidates.size(),
+                filteredOut,
+                topScore,
+                minSimilarityThreshold,
+                false
+        );
+    }
+
+    private DocumentMetadata resolveLatestMetadata(DocumentMetadata snapshot) {
+        Optional<DocumentMetadata> latest = metadataRepository.findById(snapshot.documentId());
+        return latest.orElse(snapshot);
+    }
+
+    public int getTopK() {
+        return topK;
+    }
+
+    public double getMinSimilarityThreshold() {
+        return minSimilarityThreshold;
+    }
+}
