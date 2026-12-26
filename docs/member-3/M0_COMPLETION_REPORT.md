@@ -62,8 +62,8 @@ These five files are the only files in this M0 change. The existing untracked do
 Repository: https://github.com/atharva9282/krishiSarthi.git
 Base: develop at d87beeb8e5847d7f29b969a54272f658bda3fdee
 Feature branch: feature/member-3-pm-kisan
-Feature branch head after the initial five documentation commits: c752494876e916606b1408d79e1ffab5985667a9. Any final report/PR metadata update is recorded as a later branch commit.
-Pull request: pending creation against develop; the final PR URL will be recorded in a follow-up metadata commit.
+Feature branch head before recording this PR metadata: 413752b280fa15104dd3d224df4ba0e726e87537. This report update is recorded in a later branch commit.
+Pull request: [#5 — feat(member-3): complete PM-KISAN M0 integration gate](https://github.com/atharva9282/krishiSarthi/pull/5), open against develop.
 
 The local .git write restriction blocked local fetch/checkout. The connected GitHub integration was used for the isolated remote feature branch only. No operation targeted main or develop. No force update, merge, reset, rebase, or shared-branch write was made.
 
