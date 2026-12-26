@@ -1,7 +1,7 @@
 # M0 Integration Decision Register
 
-**Audit baseline:** remote develop at d87beeb8e5847d7f29b969a54272f658bda3fdee  
-**Status:** PASS WITH LIMITATIONS  
+**Audit baseline:** remote develop at d87beeb8e5847d7f29b969a54272f658bda3fdee
+**Status:** PASS WITH LIMITATIONS
 **Rule:** a code fact is not automatically a team approval. Pending decisions stay pending until the owner records an accepted contract or test.
 
 ## 1. Confirmed repository facts
