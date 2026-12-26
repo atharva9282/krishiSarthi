@@ -1,7 +1,7 @@
 # M0 Shared Platform Contract
 
-**Baseline:** remote develop at d87beeb8e5847d7f29b969a54272f658bda3fdee  
-**Status:** PASS WITH LIMITATIONS  
+**Baseline:** remote develop at d87beeb8e5847d7f29b969a54272f658bda3fdee
+**Status:** PASS WITH LIMITATIONS
 **Purpose:** bind PM-KISAN to existing shared infrastructure without duplicating it or claiming missing services.
 
 ## 1. Integration boundary
