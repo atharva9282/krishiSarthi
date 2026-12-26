@@ -23,7 +23,7 @@ At audit time, the remote branches were:
 | feature/rag-module | 0e6d9857f7f756dfad3a916b74dcd1632aabc96a | Separate branch; not part of develop and not modified. |
 | main | 4f86fe4f07a970835d4baa1461c6c0e68450eb23 | Protected by instruction; not modified. |
 
-No remote feature/member-3-pm-kisan branch existed, and no repository tag was returned. Pull requests #1–#4 were closed as merged to develop; no Member 3 M0 PR existed when checked. The M0 feature branch is to be created from develop through the connected GitHub integration because the local .git directory is not writable.
+No remote feature/member-3-pm-kisan branch existed, and no repository tag was returned. Pull requests #1–#4 were closed as merged to develop; no Member 3 M0 PR existed when checked. The remote branch feature/member-3-pm-kisan was subsequently created directly from develop at d87beeb8e5847d7f29b969a54272f658bda3fdee through the connected GitHub integration; M0 files are being committed only there because the local .git directory is not writable.
 
 The latest develop tree contains docs/api-guidelines.md but no docs/member-3/, PM-KISAN research documents, Phase 3 design files, or PM-KISAN implementation. The local untracked workspace contains older M0/research/design documents from prior work; they are not part of the latest shared baseline, were preserved, and are not used as proof of develop capabilities. This is a traceability dependency for future rule work.
 
