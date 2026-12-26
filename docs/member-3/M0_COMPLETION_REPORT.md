@@ -1,7 +1,7 @@
 # M0 Completion Report
 
-**M0 status:** PASS WITH LIMITATIONS  
-**M1 status:** NOT AUTHORIZED. Technical readiness is limited to a planned domain foundation; rule-source availability and API authorization gates remain open.  
+**M0 status:** PASS WITH LIMITATIONS
+**M1 implementation:** BLOCKED pending explicit authorization; it is not included in this M0 change. Technical readiness is limited to a planned domain foundation; rule-source availability and API authorization gates remain open.
 **Audited baseline:** remote develop at d87beeb8e5847d7f29b969a54272f658bda3fdee.
 
 ## 1. M0 objectives and scope
@@ -59,11 +59,11 @@ These five files are the only files in this M0 change. The existing untracked do
 
 ## 6. GitHub branch and PR record
 
-Repository: https://github.com/atharva9282/krishiSarthi.git  
-Base: develop at d87beeb8e5847d7f29b969a54272f658bda3fdee  
-Feature branch: feature/member-3-pm-kisan  
-Feature branch head after the initial five documentation commits: c752494876e916606b1408d79e1ffab5985667a9. Any final report/PR metadata update is recorded as a later branch commit.  
-Pull request: to be filled after the branch is pushed and PR is opened against develop.
+Repository: https://github.com/atharva9282/krishiSarthi.git
+Base: develop at d87beeb8e5847d7f29b969a54272f658bda3fdee
+Feature branch: feature/member-3-pm-kisan
+Feature branch head after the initial five documentation commits: c752494876e916606b1408d79e1ffab5985667a9. Any final report/PR metadata update is recorded as a later branch commit.
+Pull request: pending creation against develop; the final PR URL will be recorded in a follow-up metadata commit.
 
 The local .git write restriction blocked local fetch/checkout. The connected GitHub integration was used for the isolated remote feature branch only. No operation targeted main or develop. No force update, merge, reset, rebase, or shared-branch write was made.
 
