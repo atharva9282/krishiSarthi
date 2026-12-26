@@ -35,6 +35,9 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
 
+                        .requestMatchers("/api/v1/farmers/**")
+                        .hasRole("FARMER")
+
                         // Swagger documentation
                         .requestMatchers(
                                 "/v3/api-docs/**",
