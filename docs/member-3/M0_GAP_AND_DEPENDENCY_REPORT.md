@@ -1,7 +1,7 @@
 # M0 Gap and Dependency Report
 
-**Baseline:** remote develop at d87beeb8e5847d7f29b969a54272f658bda3fdee  
-**Overall M0 status:** PASS WITH LIMITATIONS  
+**Baseline:** remote develop at d87beeb8e5847d7f29b969a54272f658bda3fdee
+**Overall M0 status:** PASS WITH LIMITATIONS
 **M1 implementation status:** NOT AUTHORIZED; see final readiness assessment.
 
 ## 1. Dependency matrix
