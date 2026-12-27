@@ -46,7 +46,7 @@ public class AuthService {
         User user = new User(email, encodedPassword, Role.FARMER);
 
         User savedUser = userRepository.save(user);
-        return createAuthResponse(user);
+        return createAuthResponse(savedUser);
     }
 
     public AuthResponse login(LoginRequest request)

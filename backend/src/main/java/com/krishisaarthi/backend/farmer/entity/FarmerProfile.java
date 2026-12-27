@@ -27,7 +27,7 @@ public class FarmerProfile {
     @Column(name = "phone_number", length = 16)
     private String phoneNumber;
 
-    @Column(name = "preferred_language", nullable = false, length = 10)
+    @Column(name = "preferred_language", nullable = false, length = 5)
     private String preferredLanguage;
 
     @Column(nullable = false, length = 100)
