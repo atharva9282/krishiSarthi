@@ -8,6 +8,7 @@ import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -19,6 +20,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtGra
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
 
     @Bean
@@ -34,6 +36,9 @@ public class SecurityConfig {
                         // Public authentication endpoints
                         .requestMatchers(
                                 HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
+
+                        .requestMatchers("/api/v1/farmers/**")
+                        .hasRole("FARMER")
 
                         // Swagger documentation
                         .requestMatchers(
@@ -53,6 +58,8 @@ public class SecurityConfig {
                         // Expert access
                         .requestMatchers("/api/v1/expert/**")
                         .hasAnyRole("AGRICULTURE_EXPERT", "ADMIN")
+
+                        .requestMatchers("/api/v1/assistant/**").hasRole("FARMER")
 
                         // Everything else requires authentication
                         .anyRequest().authenticated())
