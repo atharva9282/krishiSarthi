@@ -1,14 +1,17 @@
 package com.krishisaarthi.backend.schemes.pmkisan.evaluation;
 
+import com.krishisaarthi.backend.schemes.pmkisan.rules.FactKey;
+import com.krishisaarthi.backend.schemes.pmkisan.rules.RuleDefinition;
 import com.krishisaarthi.backend.schemes.pmkisan.rules.RuleId;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
-/** A release supplied by the approved governance boundary; catalogue metadata alone cannot create one. */
 public record RuleRelease(
         RuleId ruleId,
+        RuleDefinition definition,
         String releaseReference,
         String releaseVersion,
         Lifecycle lifecycle,
@@ -19,21 +22,38 @@ public record RuleRelease(
         Optional<LocalDate> effectiveTo,
         List<String> unresolvedGovernanceQuestions,
         List<RuleId> dependencies,
+        Set<FactKey> requiredFacts,
+        String evaluatorId,
+        String evaluatorVersion,
+        String definitionVersion,
         ApplicabilityPolicy applicabilityPolicy) {
     public RuleRelease {
         Objects.requireNonNull(ruleId, "ruleId");
-        if (releaseReference == null || releaseReference.isBlank()) throw new IllegalArgumentException("releaseReference is required");
-        if (releaseVersion == null || releaseVersion.isBlank()) throw new IllegalArgumentException("releaseVersion is required");
+        Objects.requireNonNull(definition, "definition");
+        require(releaseReference, "releaseReference");
+        require(releaseVersion, "releaseVersion");
         Objects.requireNonNull(lifecycle, "lifecycle");
-        if (approvalReference == null || approvalReference.isBlank()) throw new IllegalArgumentException("approvalReference is required");
         Objects.requireNonNull(approvedAt, "approvedAt");
         Objects.requireNonNull(effectiveFrom, "effectiveFrom");
         Objects.requireNonNull(effectiveTo, "effectiveTo");
-        if (effectiveFrom.isPresent() && effectiveTo.isPresent() && effectiveTo.get().isBefore(effectiveFrom.get())) throw new IllegalArgumentException("Invalid release interval");
         unresolvedGovernanceQuestions = List.copyOf(unresolvedGovernanceQuestions);
         dependencies = List.copyOf(dependencies);
+        requiredFacts = Set.copyOf(requiredFacts);
+        require(evaluatorId, "evaluatorId");
+        require(evaluatorVersion, "evaluatorVersion");
+        require(definitionVersion, "definitionVersion");
         Objects.requireNonNull(applicabilityPolicy, "applicabilityPolicy");
+        if (effectiveFrom.isPresent() && effectiveTo.isPresent() && effectiveTo.get().isBefore(effectiveFrom.get())) {
+            throw new IllegalArgumentException("Invalid release interval");
+        }        if (lifecycle == Lifecycle.ACTIVE && approvalReference.isBlank()) {
+            throw new IllegalArgumentException("Active releases require an approval reference");
+        }
+    }
+    private static void require(String value, String name) {
+        if (value == null) throw new IllegalArgumentException(name + " is required");
     }
     public enum Lifecycle { DRAFT, IN_REVIEW, APPROVED, ACTIVE, INACTIVE, RETIRED }
-    @FunctionalInterface public interface ApplicabilityPolicy { ApplicabilityDecision determine(AssessmentContext context); }
+    @FunctionalInterface public interface ApplicabilityPolicy {
+        ApplicabilityDecision determine(AssessmentContext context);
+    }
 }

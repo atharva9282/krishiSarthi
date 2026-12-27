@@ -12,7 +12,13 @@ public final class RuleEvaluatorRegistry {
         Map<RuleId, RuleEvaluator> byId = new LinkedHashMap<>();
         for (RuleEvaluator evaluator : values) {
             RuleId id = new RuleId(evaluator.ruleId());
-            if (evaluator.implementationVersion() == null || evaluator.implementationVersion().isBlank()) throw new IllegalArgumentException("Evaluator version required");
+            if (evaluator.evaluatorId() == null || evaluator.evaluatorId().isBlank()
+                    || evaluator.implementationVersion() == null || evaluator.implementationVersion().isBlank()) {
+                throw new IllegalArgumentException("Evaluator identity and version are required");
+            }
+            if (evaluator.requiredFacts() == null || evaluator.requiredFacts().isEmpty()) {
+                throw new IllegalArgumentException("Evaluator required facts are required");
+            }
             if (byId.putIfAbsent(id, evaluator) != null) throw new IllegalArgumentException("Duplicate evaluator for " + id.value());
         }
         evaluators = Map.copyOf(byId);

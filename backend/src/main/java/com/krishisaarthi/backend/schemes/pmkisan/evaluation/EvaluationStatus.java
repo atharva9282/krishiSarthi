@@ -6,5 +6,6 @@ public enum EvaluationStatus {
     INSUFFICIENT_EVIDENCE,
     MANUAL_REVIEW_REQUIRED,
     NOT_APPLICABLE,
-    BLOCKED
+    BLOCKED,
+    NOT_EXECUTABLE
 }
