@@ -106,4 +106,4 @@ The classes model references and supplied assessments only; they do not prove th
 
 ## 14. Git and final verification
 
-The starting recovery branch was exactly at the reported remote feature HEAD. Final intended changes are limited to the 23 new domain source files, one new test file, and this report. The branch will be reviewed, committed, and pushed normally to `origin/feature/member-3-pm-kisan`; final commit SHA, remote verification, and clean worktree status will be filled after those operations.
+The starting recovery branch was exactly at the reported remote feature HEAD. The Stage 4C implementation, tests, and initial report were committed as `2326cd3c00694facc34d4e4dcd904471cd400360` (`feat(pmkisan): add evidence observation domain foundation`). That commit was pushed normally to `origin/feature/member-3-pm-kisan`; a subsequent fetch confirmed the remote branch HEAD matched it exactly. This report update records the verified result and will be included in a documentation closeout commit on the same feature branch. The final branch HEAD and clean worktree state are reported in the completion message.
