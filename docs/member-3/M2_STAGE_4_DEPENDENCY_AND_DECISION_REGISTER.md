@@ -186,7 +186,7 @@ Stage 4 implementation may be proposed when all of the following are evidenced, 
 - Confirmed branch `recovery/member-3-m2-stage2a`, clean at start, at `2fb0b01a90c7dac168f38881c4d7a401766b9948`, matching `origin/feature/member-3-pm-kisan`; `origin/develop` was `c080f49eccc8469200fa00ebbc86a772a1bbf812`.
 - No Java, test, configuration, schema, migration, database, frontend or research files were changed. No Java or full backend tests were run for this documentation-only task. Prior Stage 3 result is preserved separately: 61 focused tests passed, 13 full-suite integration startup errors from PostgreSQL refusal at `localhost:5432`; integration testing remains deferred.
 - `git diff --check` was run on the new register. Decision IDs were checked for uniqueness; wording was checked for proposal/agreement distinction, DRAFT-only rules and exactly five existing outcomes.
-- PR #5 was not modified. `gh` is unavailable and the GitHub API request failed because `api.github.com` could not resolve. Chrome exposed a tab title identifying PR #5, but did not expose that tab's page content as a controllable browser surface. Therefore its live open/closed status and head revision could not be rechecked in this milestone; the last known prior status remains historical evidence only.
+- PR #5 was not modified directly. Read-only inspection after the push showed the PR remains **Open**, with base `develop` and head `feature/member-3-pm-kisan`. The feature branch's verified remote HEAD is recorded in the delivery report; the pushed documentation commit updates the PR head branch as expected.
 - Original workspace and backup were not modified.
 
 ## 9. Final recommendation
