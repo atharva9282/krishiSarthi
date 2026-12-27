@@ -11,15 +11,15 @@ public record RuleDefinition(
         RuleId id, String originalId, String title, RuleCategory category, RuleDimension dimension,
         Set<FactKey> inputConcepts, List<SourceDocument> sources, String sourceLocator,
         String provision, String applicability, String researchNotes, String definitionVersion,
-        Optional<LocalDate> effectiveFrom, Optional<LocalDate> effectiveTo) {
+        RuleGovernance governance, List<RuleSourceReference> sourceReferences) {
     public RuleDefinition {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(category, "category");
         Objects.requireNonNull(dimension, "dimension");
         inputConcepts = Set.copyOf(inputConcepts);
         sources = List.copyOf(sources);
-        Objects.requireNonNull(effectiveFrom, "effectiveFrom");
-        Objects.requireNonNull(effectiveTo, "effectiveTo");
+        Objects.requireNonNull(governance, "governance");
+        sourceReferences = List.copyOf(sourceReferences);
         for (String text : List.of(originalId, title, sourceLocator, provision, applicability,
                 researchNotes, definitionVersion)) {
             if (text.isBlank()) throw new IllegalArgumentException("Rule text must not be blank");
@@ -27,9 +27,11 @@ public record RuleDefinition(
         if (!originalId.matches("PMK-[A-Z0-9-]+-\\d{3}") || inputConcepts.isEmpty() || sources.isEmpty()) {
             throw new IllegalArgumentException("Rule needs an original ID, input concepts and sources");
         }
-        if (effectiveFrom.isPresent() && effectiveTo.isPresent()
-                && effectiveTo.get().isBefore(effectiveFrom.get())) {
-            throw new IllegalArgumentException("Effective period is reversed");
+        if (!sourceReferences.stream().map(RuleSourceReference::document).toList().equals(sources)) {
+            throw new IllegalArgumentException("Source references must correspond to source documents");
         }
     }
+
+    public Optional<LocalDate> effectiveFrom() { return governance.applicability().period().from(); }
+    public Optional<LocalDate> effectiveTo() { return governance.applicability().period().to(); }
 }

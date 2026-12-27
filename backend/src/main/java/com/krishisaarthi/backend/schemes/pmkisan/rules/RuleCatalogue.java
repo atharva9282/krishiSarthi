@@ -49,17 +49,29 @@ public final class RuleCatalogue {
                 if (!inputs.add(FactKey.valueOf(input))) throw new IllegalStateException("Duplicate input");
             }
             List<SourceDocument> references = new ArrayList<>();
+            List<RuleSourceReference> citations = new ArrayList<>();
             var matcher = SOURCE_KEY.matcher(row[6]);
             Set<String> seen = new HashSet<>();
+            List<Integer> starts = new ArrayList<>();
+            List<String> keys = new ArrayList<>();
             while (matcher.find()) {
-                String key = matcher.group();
+                starts.add(matcher.start());
+                keys.add(matcher.group());
+            }
+            for (int i = 0; i < keys.size(); i++) {
+                String key = keys.get(i);
                 SourceDocument source = sources.get(key);
                 if (source == null) throw new IllegalStateException("Unknown source: " + key);
-                if (seen.add(key)) references.add(source);
+                if (!seen.add(key)) throw new IllegalStateException("Repeated source key: " + key);
+                references.add(source);
+                int end = i + 1 < starts.size() ? starts.get(i + 1) : row[6].length();
+                String locator = row[6].substring(starts.get(i) + key.length(), end)
+                        .split("; Batch E", 2)[0].strip().replaceFirst(";\\s*$", "").strip();
+                citations.add(new RuleSourceReference(source, locator.isEmpty() ? Optional.empty() : Optional.of(locator)));
             }
             rules.add(new RuleDefinition(new RuleId(row[0]), row[1], row[2],
                     RuleCategory.valueOf(row[3]), RuleDimension.valueOf(row[4]), inputs, references,
-                    row[6], row[7], row[8], row[9], "research-1", Optional.empty(), Optional.empty()));
+                    row[6], row[7], row[8], row[9], "research-1", RuleGovernance.draft(), citations));
         }
         RuleCatalogue catalogue = new RuleCatalogue(rules);
         for (int i = 1; i <= rules.size(); i++) {
