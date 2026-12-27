@@ -17,7 +17,7 @@ public record AttributionAssessment(
         scopeReference = clean(scopeReference, "scopeReference");
         assessmentReference = clean(assessmentReference, "assessmentReference");
         Objects.requireNonNull(assessedAt, "assessedAt");
-        reason = clean(reason, "reason");
+        reason = cleanText(reason, "reason");
         if (status == AttributionStatus.NOT_ASSESSED) {
             if (scopeReference.isPresent() || assessmentReference.isPresent() || assessedAt.isPresent()) {
                 throw new IllegalArgumentException("NOT_ASSESSED cannot carry a completed assessment reference");
@@ -31,6 +31,12 @@ public record AttributionAssessment(
     }
 
     private static Optional<String> clean(Optional<String> value, String name) {
+        Objects.requireNonNull(value, name);
+        value.ifPresent(v -> EvidenceIdentifierValidation.requireToken(v, name));
+        return value;
+    }
+
+    private static Optional<String> cleanText(Optional<String> value, String name) {
         Objects.requireNonNull(value, name);
         if (value.filter(String::isBlank).isPresent()) throw new IllegalArgumentException("Blank " + name);
         return value;

@@ -17,6 +17,8 @@ public record EvidenceAvailabilityAssessment(
         Objects.requireNonNull(status, "status");
         itemReference = nonNull(itemReference, "itemReference");
         sourceRouteReference = nonNull(sourceRouteReference, "sourceRouteReference");
+        itemReference.ifPresent(ref -> EvidenceIdentifierValidation.requireReference(ref, "itemReference"));
+        sourceRouteReference.ifPresent(ref -> EvidenceIdentifierValidation.requireReference(ref, "sourceRouteReference"));
         Objects.requireNonNull(observedAt, "observedAt");
         reason = clean(reason, "reason");
         if (requiresItem(status) && itemReference.isEmpty()) {

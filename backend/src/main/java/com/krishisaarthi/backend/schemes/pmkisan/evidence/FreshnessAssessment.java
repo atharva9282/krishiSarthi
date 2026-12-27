@@ -20,7 +20,8 @@ public record FreshnessAssessment(
         assessmentReference = clean(assessmentReference, "assessmentReference");
         Objects.requireNonNull(policyVersion, "policyVersion");
         Objects.requireNonNull(assessedAt, "assessedAt");
-        reason = clean(reason, "reason");
+        reason = cleanText(reason, "reason");
+        policyVersion.ifPresent(ref -> EvidenceIdentifierValidation.requireReference(ref, "policyVersion"));
         boolean hasContext = assessmentReference.isPresent() || policyVersion.isPresent() || assessedAt.isPresent();
         if (status == FreshnessStatus.CURRENT_FOR_CHECK || status == FreshnessStatus.STALE) {
             if (assessmentReference.isEmpty() || policyVersion.isEmpty() || assessedAt.isEmpty()) {
@@ -35,6 +36,12 @@ public record FreshnessAssessment(
     }
 
     private static Optional<String> clean(Optional<String> value, String name) {
+        Objects.requireNonNull(value, name);
+        value.ifPresent(v -> EvidenceIdentifierValidation.requireToken(v, name));
+        return value;
+    }
+
+    private static Optional<String> cleanText(Optional<String> value, String name) {
         Objects.requireNonNull(value, name);
         if (value.filter(String::isBlank).isPresent()) throw new IllegalArgumentException("Blank " + name);
         return value;

@@ -16,6 +16,7 @@ public record EvidenceObservation(
         VersionReference evidenceReference,
         String claimOrFactConcept,
         EvidenceDimension dimension,
+        ObservationContext observationContext,
         EvidenceAvailabilityAssessment availability,
         AttributionAssessment attribution,
         List<ScopedEvidenceCheck> checks,
@@ -30,16 +31,26 @@ public record EvidenceObservation(
     public EvidenceObservation {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(subject, "subject");
-        Objects.requireNonNull(evidenceReference, "evidenceReference");
+        EvidenceIdentifierValidation.requireReference(evidenceReference, "evidenceReference");
         require(claimOrFactConcept, "claimOrFactConcept");
         Objects.requireNonNull(dimension, "dimension");
+        Objects.requireNonNull(observationContext, "observationContext");
         Objects.requireNonNull(availability, "availability");
+        availability.itemReference().ifPresent(item -> {
+            if (!item.equals(evidenceReference)) {
+                throw new IllegalArgumentException("Availability item reference must match the observation evidence reference");
+            }
+        });
         Objects.requireNonNull(attribution, "attribution");
         checks = immutableSorted(checks, Comparator.comparing(c -> c.checkId().value()), "checks");
         freshnessAssessments = immutableSorted(freshnessAssessments,
                 Comparator.comparing(f -> f.checkId().value()), "freshnessAssessments");
         provenance = Objects.requireNonNull(provenance, "provenance");
         provenanceAssessment = Objects.requireNonNull(provenanceAssessment, "provenanceAssessment");
+        if (provenanceAssessment.basis() == ProvenanceAssessmentBasis.LOCAL_ROUTE_VALIDATION
+                && !provenanceAssessment.supports(provenance)) {
+            throw new IllegalArgumentException("Locally validated provenance assessment must match supplied provenance");
+        }
         Objects.requireNonNull(observedAt, "observedAt");
         Objects.requireNonNull(validFrom, "validFrom");
         Objects.requireNonNull(validTo, "validTo");

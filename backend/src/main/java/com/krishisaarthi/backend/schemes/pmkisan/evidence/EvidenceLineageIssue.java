@@ -12,8 +12,11 @@ public record EvidenceLineageIssue(Type type, String observationId, String relat
 
     public enum Type {
         DUPLICATE_OBSERVATION_ID,
+        DUPLICATE_RELATIONSHIP_ID,
+        RELATIONSHIP_IDENTITY_MISMATCH,
         PREDECESSOR_NOT_IN_INPUT,
         CONFLICTING_CLAIMS,
+        CROSS_SUBJECT_RELATIONSHIP,
         CYCLE
     }
 }

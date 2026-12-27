@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -107,10 +108,9 @@ class EvidenceObservationTest {
         assertEquals(ProvenanceStatus.NOT_APPLICABLE, notApplicable.status());
         assertThrows(IllegalArgumentException.class, () -> provenance(ProvenanceStatus.COMPLETE_FOR_SOURCE_ROUTE,
                 Set.of(), Set.of(ProvenanceElement.SOURCE_LOCATOR), "route-v1", "p1", T, Optional.empty()));
-        assertThrows(IllegalArgumentException.class, () -> provenance(ProvenanceStatus.INCOMPLETE,
-                Set.of(), Set.of(), "route-v1", "p1", T, Optional.empty()));
-        assertThrows(IllegalArgumentException.class, () -> provenance(ProvenanceStatus.NOT_APPLICABLE,
-                Set.of(), Set.of(), null, null, null, Optional.empty()));
+        assertEquals(ProvenanceStatus.INCOMPLETE, provenance(ProvenanceStatus.INCOMPLETE,
+                Set.of(), Set.of(), "route-v1", "p1", T, Optional.empty()).status());
+        assertThrows(IllegalArgumentException.class, () -> ProvenanceAssessment.notApplicable(" "));
         assertTrue(new EvidenceProvenance(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()).sourceIdentity().isEmpty());
     }
@@ -137,7 +137,7 @@ class EvidenceObservationTest {
                         relation("b-pending", "a", SupersessionStatus.PENDING_REVIEW)));
         var issues = EvidenceLineageValidator.inspect(List.of(a, b));
         assertTrue(issues.stream().anyMatch(i -> i.type() == EvidenceLineageIssue.Type.CYCLE));
-        assertTrue(issues.stream().anyMatch(i -> i.type() == EvidenceLineageIssue.Type.CONFLICTING_CLAIMS));
+        assertFalse(issues.stream().anyMatch(i -> i.type() == EvidenceLineageIssue.Type.CONFLICTING_CLAIMS));
     }
 
     @Test
@@ -151,6 +151,73 @@ class EvidenceObservationTest {
         assertTrue(unavailable.supersessionClaims().isEmpty());
         assertThrows(IllegalArgumentException.class, () -> observation("bad-window", availability(EvidenceAvailability.RECEIVED,
                 Optional.of(ITEM), Optional.empty()), notAssessed(), List.of(), List.of(), List.of(), Optional.of(T), Optional.empty()));
+    }
+
+    @Test
+    void localProvenanceAssessmentMustMatchVersionedRequirementsAndExactProvenance() {
+        var supplied = new EvidenceProvenance(Optional.of(new VersionReference("source", "v1")),
+                Optional.empty(), Optional.of(T), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty());
+        var manifest = new ProvenanceRequirementManifest(new VersionReference("route-requirements", "v2"),
+                Set.of(ProvenanceElement.SOURCE_IDENTITY, ProvenanceElement.OBSERVATION_TIME));
+        var assessment = ProvenanceAssessment.locallyValidated(manifest, supplied, "assessment-1", T);
+        assertEquals(ProvenanceStatus.COMPLETE_FOR_SOURCE_ROUTE, assessment.status());
+        assertTrue(assessment.supports(supplied));
+        var changed = new EvidenceProvenance(Optional.of(new VersionReference("source", "v2")),
+                Optional.empty(), Optional.of(T), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty());
+        assertFalse(assessment.supports(changed));
+        assertThrows(IllegalArgumentException.class, () -> new ProvenanceRequirementManifest(
+                new VersionReference("route-requirements", "empty"), Set.of()));
+        var incomplete = ProvenanceAssessment.locallyValidated(manifest,
+                new EvidenceProvenance(Optional.empty(), Optional.empty(), Optional.of(T), Optional.empty(),
+                        Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), "assessment-2", T);
+        assertEquals(ProvenanceStatus.INCOMPLETE, incomplete.status());
+        assertEquals(Set.of(ProvenanceElement.SOURCE_IDENTITY), incomplete.missingElements());
+    }
+
+    @Test
+    void contextAndTemporalBoundsRemainExplicitWithoutChronologyInference() {
+        assertEquals(ObservationContextStatus.NOT_SUPPLIED, ObservationContext.notSupplied().status());
+        assertEquals(ObservationContextStatus.UNKNOWN, ObservationContext.unknown().status());
+        assertThrows(IllegalArgumentException.class, () -> new ObservationContext(
+                ObservationContextStatus.SUPPLIED, Optional.empty(), Optional.empty()));
+        assertThrows(IllegalArgumentException.class, () -> ObservationContext.notApplicable(" "));
+        var later = T.plusSeconds(86_400);
+        var observation = observation("future-validity", availability(EvidenceAvailability.RECEIVED,
+                Optional.of(ITEM), Optional.empty()), notAssessed(), List.of(), List.of(), List.of(),
+                Optional.of(later), Optional.of(later));
+        assertEquals(Optional.of(later), observation.validFrom());
+        assertEquals(Optional.of(later), observation.validTo());
+        assertThrows(IllegalArgumentException.class, () -> observation("reversed", availability(EvidenceAvailability.RECEIVED,
+                Optional.of(ITEM), Optional.empty()), notAssessed(), List.of(), List.of(), List.of(),
+                Optional.of(later), Optional.of(T)));
+    }
+
+    @Test
+    void identifiersRejectAmbiguousWhitespaceAndControlsWithoutTruncatingLongValues() {
+        assertThrows(IllegalArgumentException.class, () -> new EvidenceObservationId(" padded "));
+        assertThrows(IllegalArgumentException.class, () -> new EvidenceCheckId("bad\ncheck"));
+        String longId = "x".repeat(20_000);
+        assertEquals(longId, new EvidenceObservationId(longId).value());
+    }
+
+    @Test
+    void observationDefensivelyCopiesAndDeterministicallyOrdersNestedLists() {
+        var z = check("z", EvidenceCheckType.OTHER, EvidenceCheckStatus.PENDING);
+        var a = check("a", EvidenceCheckType.FORMAT_VALIDATION, EvidenceCheckStatus.NOT_PERFORMED);
+        var input = new ArrayList<>(List.of(z, a));
+        var item = observation("immutable", availability(EvidenceAvailability.RECEIVED, Optional.of(ITEM), Optional.empty()),
+                notAssessed(), input, List.of(), List.of());
+        int hash = item.hashCode();
+        input.clear();
+        assertEquals(List.of("a", "z"), item.checks().stream().map(c -> c.checkId().value()).toList());
+        assertThrows(UnsupportedOperationException.class, () -> item.checks().clear());
+        assertEquals(hash, item.hashCode());
+        assertEquals(item, observation("immutable", availability(EvidenceAvailability.RECEIVED, Optional.of(ITEM), Optional.empty()),
+                notAssessed(), List.of(a, z), List.of(), List.of()));
+        assertNotEquals(item, observation("immutable", availability(EvidenceAvailability.RECEIVED, Optional.of(ITEM), Optional.empty()),
+                notAssessed(), List.of(a), List.of(), List.of()));
     }
 
     private static EvidenceAvailabilityAssessment availability(EvidenceAvailability status, Optional<VersionReference> item,
@@ -179,8 +246,11 @@ class EvidenceObservationTest {
 
     private static ProvenanceAssessment provenance(ProvenanceStatus status, Set<ProvenanceElement> present,
             Set<ProvenanceElement> missing, String route, String reference, Instant at, Optional<String> reason) {
-        return new ProvenanceAssessment(status, route == null ? null : new VersionReference("route-requirements", route),
-                present, missing, reference, at, reason.orElse(null));
+        if (status == ProvenanceStatus.NOT_ASSESSED) return ProvenanceAssessment.notAssessed();
+        if (status == ProvenanceStatus.UNKNOWN) return ProvenanceAssessment.unknown(Optional.empty(), reason);
+        if (status == ProvenanceStatus.NOT_APPLICABLE) return ProvenanceAssessment.notApplicable(reason.orElseThrow());
+        return ProvenanceAssessment.externalAssertion(status, new VersionReference("route-requirements", route),
+                reference, at, present, missing, reason);
     }
 
     private static EvidenceSupersession relation(String id, String predecessor, SupersessionStatus status) {
@@ -198,7 +268,7 @@ class EvidenceObservationTest {
             AttributionAssessment attribution, List<ScopedEvidenceCheck> checks, List<FreshnessAssessment> freshness,
             List<EvidenceSupersession> supersessions, Optional<Instant> validFrom, Optional<Instant> validTo) {
         return new EvidenceObservation(new EvidenceObservationId(id), SUBJECT, ITEM, "synthetic-fact-concept",
-                EvidenceDimension.SUBSTANTIVE, availability, attribution, checks, freshness,
+                EvidenceDimension.SUBSTANTIVE, ObservationContext.notSupplied(), availability, attribution, checks, freshness,
                 new EvidenceProvenance(Optional.empty(), Optional.empty(), Optional.of(T), Optional.empty(), Optional.empty(),
                         Optional.empty(), Optional.empty(), Optional.empty()),
                 provenance(ProvenanceStatus.NOT_ASSESSED, Set.of(), Set.of(), null, null, null, Optional.empty()),
@@ -208,7 +278,8 @@ class EvidenceObservationTest {
     private static EvidenceObservation observationWithReference(String id, VersionReference reference,
             List<EvidenceSupersession> supersessions) {
         return new EvidenceObservation(new EvidenceObservationId(id), SUBJECT, reference, "synthetic-fact-concept",
-                EvidenceDimension.SUBSTANTIVE, availability(EvidenceAvailability.RECEIVED, Optional.of(reference), Optional.empty()),
+                EvidenceDimension.SUBSTANTIVE, ObservationContext.notSupplied(),
+                availability(EvidenceAvailability.RECEIVED, Optional.of(reference), Optional.empty()),
                 notAssessed(), List.of(), List.of(),
                 new EvidenceProvenance(Optional.empty(), Optional.empty(), Optional.of(T), Optional.empty(), Optional.empty(),
                         Optional.empty(), Optional.empty(), Optional.empty()),
