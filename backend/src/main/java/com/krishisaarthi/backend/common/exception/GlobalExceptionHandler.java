@@ -1,6 +1,10 @@
 package com.krishisaarthi.backend.common.exception;
 
 import com.krishisaarthi.backend.conversation.exception.InvalidConversationStateException;
+import com.krishisaarthi.backend.weather.exception.WeatherLocationNotFoundException;
+import com.krishisaarthi.backend.weather.exception.WeatherProviderException;
+import com.krishisaarthi.backend.weather.exception.WeatherProviderUnavailableException;
+import com.krishisaarthi.backend.weather.exception.WeatherQuotaExceededException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 
@@ -164,6 +168,64 @@ public class GlobalExceptionHandler {
         return buildResponse(
                 HttpStatus.UNAUTHORIZED,
                 "Invalid email or password",
+                request,
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(WeatherLocationNotFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleWeatherLocationNotFound(
+            WeatherLocationNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        return buildResponse(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                exception.getMessage(),
+                request,
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(WeatherQuotaExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleWeatherQuotaExceeded(
+            WeatherQuotaExceededException exception,
+            HttpServletRequest request
+    ) {
+        log.warn("Weather provider quota exceeded");
+
+        return buildResponse(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                exception.getMessage(),
+                request,
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(WeatherProviderUnavailableException.class)
+    public ResponseEntity<ApiErrorResponse> handleWeatherProviderUnavailable(
+            WeatherProviderUnavailableException exception,
+            HttpServletRequest request
+    ) {
+        log.warn("Weather provider unavailable");
+
+        return buildResponse(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                exception.getMessage(),
+                request,
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(WeatherProviderException.class)
+    public ResponseEntity<ApiErrorResponse> handleWeatherProviderFailure(
+            WeatherProviderException exception,
+            HttpServletRequest request
+    ) {
+        log.error("Weather provider request failed");
+
+        return buildResponse(
+                HttpStatus.BAD_GATEWAY,
+                "Unable to retrieve weather information",
                 request,
                 Map.of()
         );

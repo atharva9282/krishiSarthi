@@ -39,6 +39,7 @@ public class SecurityConfig {
 
                         .requestMatchers("/api/v1/farmers/**")
                         .hasRole("FARMER")
+                        .requestMatchers("/api/v1/weather/**").hasRole("FARMER")
 
                         // Swagger documentation
                         .requestMatchers(
