@@ -1,8 +1,10 @@
 package com.krishisaarthi.backend.schemes.pmkisan.normalization;
 
+import com.krishisaarthi.backend.schemes.pmkisan.domain.FactContext;
 import com.krishisaarthi.backend.schemes.pmkisan.domain.KnowledgeState;
 import com.krishisaarthi.backend.schemes.pmkisan.evaluation.FactObservation;
 import com.krishisaarthi.backend.schemes.pmkisan.evidence.EvidenceAvailability;
+import com.krishisaarthi.backend.schemes.pmkisan.evidence.EvidenceCheckStatus;
 import com.krishisaarthi.backend.schemes.pmkisan.evidence.EvidenceObservation;
 import com.krishisaarthi.backend.schemes.pmkisan.evidence.FreshnessAssessment;
 import com.krishisaarthi.backend.schemes.pmkisan.evidence.FreshnessStatus;
@@ -22,7 +24,18 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
+/** Deterministic, in-memory evidence-to-fact normalizer with explicit pin validation. */
 public final class EvidenceToFactNormalizer {
+
+    private final MappingGovernance governance;
+
+    public EvidenceToFactNormalizer() {
+        this.governance = new MappingGovernance();
+    }
+
+    EvidenceToFactNormalizer(MappingGovernance governance) {
+        this.governance = Objects.requireNonNull(governance, "governance");
+    }
 
     public List<NormalizationResult> normalize(NormalizationRequest request) {
         Objects.requireNonNull(request, "request");
@@ -48,6 +61,41 @@ public final class EvidenceToFactNormalizer {
         return List.copyOf(results);
     }
 
+    /**
+     * Explicitly validates that a mapping can be used for the given pin and context.
+     * Returns the validation result without performing normalization.
+     */
+    public PinValidationResult validatePin(AssessmentPin pin, EvidenceToFactMapping mapping, NormalizationContext context) {
+        requireNonNull(pin, "pin");
+        requireNonNull(mapping, "mapping");
+        requireNonNull(context, "context");
+        if (!pin.mappingId().equals(mapping.mappingId())
+                || !pin.mappingVersion().equals(mapping.mappingVersion())) {
+            return PinValidationResult.VERSION_MISMATCH;
+        }
+        if (context.pinnedMappingVersion() != null && context.pinnedMappingVersion().isPresent()
+                && !context.pinnedMappingVersion().get().equals(pin.mappingVersion())) {
+            return PinValidationResult.VERSION_MISMATCH;
+        }
+        if (context.pinnedReleaseReference() != null && context.pinnedReleaseReference().isPresent()
+                && !context.pinnedReleaseReference().get().equals(pin.releaseReference())) {
+            return PinValidationResult.VERSION_MISMATCH;
+        }
+        if (!pin.matches(mapping.release())) {
+            return PinValidationResult.VERSION_MISMATCH;
+        }
+        if (!mapping.available()) {
+            return PinValidationResult.MAPPING_UNAVAILABLE;
+        }
+        if (mapping.isSuperseded() || mapping.isRevoked()) {
+            return PinValidationResult.MAPPING_UNAVAILABLE;
+        }
+        if (!governance.isUsable(mapping, context)) {
+            return PinValidationResult.MAPPING_NOT_USABLE;
+        }
+        return PinValidationResult.VALID;
+    }
+
     private NormalizationResult normalizeFactKey(
             FactKey factKey,
             List<EvidenceObservation> observations,
@@ -62,6 +110,7 @@ public final class EvidenceToFactNormalizer {
                     List.of("MISSING_MAPPING"),
                     List.of("No mapping exists for requested fact key " + factKey.name()),
                     context.pinnedMappingVersion().orElse("none"),
+                    context.pinnedReleaseReference().orElse("none"),
                     List.of(),
                     List.of(),
                     List.of(),
@@ -79,14 +128,35 @@ public final class EvidenceToFactNormalizer {
                     List.of("MAPPING_NOT_USABLE"),
                     List.of("No usable mapping exists for requested fact key " + factKey.name()),
                     context.pinnedMappingVersion().orElse("none"),
+                    context.pinnedReleaseReference().orElse("none"),
                     List.of(),
                     List.of(),
                     List.of(),
                     false);
         }
 
+        List<EvidenceToFactMapping> applicableMappings = usableMappings.stream()
+                .filter(mapping -> acceptsAnyObservation(mapping, observations))
+                .toList();
+        if (applicableMappings.isEmpty()) {
+            return new NormalizationResult(
+                    NormalizationStatus.UNSUPPORTED_EVIDENCE,
+                    factKey,
+                    List.of(),
+                    List.of("UNSUPPORTED_EVIDENCE"),
+                    List.of("No mapping accepts the evidence dimensions for requested fact key " + factKey.name()),
+                    context.pinnedMappingVersion().orElse("none"),
+                    context.pinnedReleaseReference().orElse("none"),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    false);
+        }
+
+        applicableMappings = preferMatchingOutput(applicableMappings, observations);
+
         Set<String> usableMappingIds = new TreeSet<>();
-        for (EvidenceToFactMapping mapping : usableMappings) {
+        for (EvidenceToFactMapping mapping : applicableMappings) {
             usableMappingIds.add(mapping.mappingId());
         }
         if (usableMappingIds.size() > 1) {
@@ -97,14 +167,18 @@ public final class EvidenceToFactNormalizer {
                     List.of("AMBIGUOUS_MAPPING"),
                     List.of("Multiple usable mappings target fact key " + factKey.name()),
                     context.pinnedMappingVersion().orElse("none"),
+                    context.pinnedReleaseReference().orElse("none"),
                     List.of(),
                     List.of(),
                     List.of(),
                     false);
         }
 
-        EvidenceToFactMapping mapping = usableMappings.get(0);
+        EvidenceToFactMapping mapping = applicableMappings.get(0);
         List<EvidenceObservation> orderedObservations = observations.stream()
+                .filter(observation -> observation == null
+                        || mapping.allowedDimensions().isEmpty()
+                        || mapping.allowedDimensions().contains(observation.dimension()))
                 .sorted(Comparator.comparing(observation -> observation == null ? "" : observation.id().value()))
                 .toList();
 
@@ -114,10 +188,12 @@ public final class EvidenceToFactNormalizer {
         List<String> allConflictReferences = new ArrayList<>();
         List<ConvertedObservation> convertedObservations = new ArrayList<>();
         NormalizationStatus firstUnresolvedStatus = null;
+        boolean unresolvedInput = false;
 
         for (EvidenceObservation observation : orderedObservations) {
             if (observation == null) {
                 allReasons.add("INVALID_EVIDENCE");
+                unresolvedInput = true;
                 firstUnresolvedStatus = firstUnresolvedStatus == null ? NormalizationStatus.INVALID_EVIDENCE : firstUnresolvedStatus;
                 continue;
             }
@@ -126,6 +202,7 @@ public final class EvidenceToFactNormalizer {
             NormalizationStatus requirementStatus = requirementStatus(observation, mapping, context);
             if (requirementStatus != null) {
                 allReasons.add(requirementStatus.name());
+                unresolvedInput = true;
                 firstUnresolvedStatus = firstUnresolvedStatus == null ? requirementStatus : firstUnresolvedStatus;
                 continue;
             }
@@ -135,18 +212,20 @@ public final class EvidenceToFactNormalizer {
                 converted = mapping.conversion().convert(observation, mapping, context);
             } catch (RuntimeException failure) {
                 allReasons.add("CONVERSION_FAILURE");
+                unresolvedInput = true;
                 firstUnresolvedStatus = firstUnresolvedStatus == null ? NormalizationStatus.BLOCKED : firstUnresolvedStatus;
                 continue;
             }
             if (converted == null) {
                 allReasons.add("CONVERSION_FAILURE");
+                unresolvedInput = true;
                 firstUnresolvedStatus = firstUnresolvedStatus == null ? NormalizationStatus.BLOCKED : firstUnresolvedStatus;
                 continue;
             }
 
             ConvertedObservation convertedObservation = new ConvertedObservation(observation, converted);
             convertedObservations.add(convertedObservation);
-            
+            allReasons.addAll(convertedObservation.reasons());
             if (converted.state() == KnowledgeState.CONFLICTING) {
                 allConflictReferences.add(observation.id().value());
             }
@@ -164,13 +243,13 @@ public final class EvidenceToFactNormalizer {
             normalizedObservations = List.of();
         } else if (convertedObservations.stream().anyMatch(item -> item.converted().state() == KnowledgeState.CONFLICTING)) {
             status = NormalizationStatus.CONFLICTING_EVIDENCE;
-            normalizedObservations = buildNormalizedObservations(factKey, mapping, convertedObservations, KnowledgeState.CONFLICTING, Optional.empty(), allReasons);
+            normalizedObservations = buildNormalizedObservations(factKey, mapping, convertedObservations, KnowledgeState.CONFLICTING, Optional.empty(), context.normalizerVersion(), context.jurisdiction(), allReasons);
         } else if (values.size() == convertedObservations.size() && distinctValues(values) == 1) {
             status = NormalizationStatus.SUCCESS;
-            normalizedObservations = buildNormalizedObservations(factKey, mapping, convertedObservations, KnowledgeState.KNOWN, Optional.of(values.get(0)), allReasons);
+            normalizedObservations = buildNormalizedObservations(factKey, mapping, convertedObservations, KnowledgeState.KNOWN, Optional.of(values.get(0)), context.normalizerVersion(), context.jurisdiction(), allReasons);
         } else if (convertedObservations.stream().allMatch(item -> item.converted().state() == KnowledgeState.KNOWN)) {
             status = NormalizationStatus.CONFLICTING_EVIDENCE;
-            normalizedObservations = buildNormalizedObservations(factKey, mapping, convertedObservations, KnowledgeState.CONFLICTING, Optional.empty(), allReasons);
+            normalizedObservations = buildNormalizedObservations(factKey, mapping, convertedObservations, KnowledgeState.CONFLICTING, Optional.empty(), context.normalizerVersion(), context.jurisdiction(), allReasons);
             allConflictReferences.addAll(convertedObservations.stream().map(item -> item.observation().id().value()).toList());
         } else {
             NormalizationStatus unresolvedStatus = convertedObservations.stream()
@@ -183,7 +262,19 @@ public final class EvidenceToFactNormalizer {
             normalizedObservations = List.of();
         }
 
-        boolean safe = status == NormalizationStatus.SUCCESS && !normalizedObservations.isEmpty();
+        if (unresolvedInput) {
+            status = firstUnresolvedStatus != null ? firstUnresolvedStatus : NormalizationStatus.BLOCKED;
+            normalizedObservations = List.of();
+        }
+        boolean safe = status == NormalizationStatus.SUCCESS
+                && !normalizedObservations.isEmpty()
+                && normalizedObservations.stream().allMatch(item -> {
+                    var fact = item.factObservation();
+                    return fact.knowledgeState() == KnowledgeState.KNOWN
+                            && fact.value().isPresent()
+                            && fact.verification().isPresent()
+                            && fact.dimension() == FactObservation.ObservationDimension.SUBSTANTIVE;
+                });
         List<String> sortedReasons = allReasons.stream().distinct().sorted().toList();
         List<String> sortedSources = allSourceReferences.stream().distinct().sorted().toList();
         List<String> sortedEvidence = allEvidenceReferences.stream().distinct().sorted().toList();
@@ -196,10 +287,36 @@ public final class EvidenceToFactNormalizer {
                 sortedReasons,
                 List.of(),
                 mapping.mappingVersion(),
+                mapping.release().releaseReference(),
                 sortedSources,
                 sortedEvidence,
                 sortedConflicts,
                 safe);
+    }
+
+    private List<EvidenceToFactMapping> preferMatchingOutput(List<EvidenceToFactMapping> mappings, List<EvidenceObservation> observations) {
+        if (mappings.size() <= 1) {
+            return mappings;
+        }
+        Set<FactObservation.ObservationDimension> dimensions = observations.stream()
+                .filter(observation -> observation != null)
+                .map(observation -> FactObservation.ObservationDimension.valueOf(observation.dimension().name()))
+                .collect(java.util.stream.Collectors.toSet());
+        List<EvidenceToFactMapping> matching = mappings.stream()
+                .filter(mapping -> dimensions.contains(mapping.outputDimension()))
+                .toList();
+        return matching.isEmpty() ? mappings : matching;
+    }
+
+    private boolean acceptsAnyObservation(EvidenceToFactMapping mapping, List<EvidenceObservation> observations) {
+        if (observations.isEmpty()) {
+            return true;
+        }
+        if (mapping.allowedDimensions().isEmpty()) {
+            return true;
+        }
+        return observations.stream()
+                .anyMatch(observation -> observation != null && mapping.allowedDimensions().contains(observation.dimension()));
     }
 
     private NormalizationStatus requirementStatus(
@@ -243,7 +360,7 @@ public final class EvidenceToFactNormalizer {
         }
         if (mapping.requiresJurisdiction()) {
             if (context.jurisdiction().isBlank() || mapping.requiredJurisdiction().filter(v -> !v.equals(context.jurisdiction())).isPresent()) {
-                return NormalizationStatus.INSUFFICIENT_PROVENANCE;
+                return NormalizationStatus.BLOCKED;
             }
         }
         if (mapping.requiresCompleteValidityBounds()
@@ -268,12 +385,37 @@ public final class EvidenceToFactNormalizer {
         return null;
     }
 
+    private Optional<FactContext.Verification> verificationFor(EvidenceObservation observation, EvidenceToFactMapping mapping) {
+        return observation.checks().stream()
+                .filter(check -> mapping.requiredCheckIds().isEmpty()
+                        ? check.status() == EvidenceCheckStatus.VERIFIED_FOR_CHECK
+                        : mapping.requiredCheckIds().contains(check.checkId().value())
+                                && check.status() == EvidenceCheckStatus.VERIFIED_FOR_CHECK)
+                .findFirst()
+                .map(check -> new FactContext.Verification(
+                        check.checkId().value(),
+                        check.subjectReference().value(),
+                        check.verifierReference().orElse("unspecified"),
+                        check.methodOrProviderReference().map(ref -> ref.version()).orElse("unspecified"),
+                        check.observedAt(),
+                        check.sourceReferences().stream().map(ref -> ref.subjectId()).toList()));
+    }
+
+    private static <T> T requireNonNull(T value, String name) {
+        if (value == null) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        return value;
+    }
+
     private List<NormalizedFactObservation> buildNormalizedObservations(
             FactKey factKey,
             EvidenceToFactMapping mapping,
             List<ConvertedObservation> convertedObservations,
             KnowledgeState state,
             Optional<Object> value,
+            String normalizerVersion,
+            String jurisdiction,
             List<String> reasons) {
         List<NormalizedFactObservation> result = new ArrayList<>();
         for (ConvertedObservation item : convertedObservations) {
@@ -281,32 +423,15 @@ public final class EvidenceToFactNormalizer {
                     factKey,
                     state,
                     value,
-                    item.observation().checks().stream()
-                            .filter(check -> mapping.requiredCheckIds().contains(check.checkId().value()))
-                            .findFirst()
-                            .map(check -> new com.krishisaarthi.backend.schemes.pmkisan.domain.FactContext.Verification(
-                                    check.checkId().value(),
-                                    check.subjectReference().value(),
-                                    check.verifierReference().orElse("unspecified"),
-                                    check.methodOrProviderReference().map(ref -> ref.version()).orElse("unspecified"),
-                                    check.observedAt(),
-                                    check.sourceReferences().stream().map(ref -> ref.subjectId()).toList()))
-                            .or(() -> item.observation().checks().stream().findFirst().map(check ->
-                                    new com.krishisaarthi.backend.schemes.pmkisan.domain.FactContext.Verification(
-                                            check.checkId().value(),
-                                            check.subjectReference().value(),
-                                            check.verifierReference().orElse("unspecified"),
-                                            check.methodOrProviderReference().map(ref -> ref.version()).orElse("unspecified"),
-                                            check.observedAt(),
-                                            check.sourceReferences().stream().map(ref -> ref.subjectId()).toList()))),
+                    verificationFor(item.observation(), mapping),
                     item.observation().subject().value(),
                     item.observation().checks().stream().flatMap(check -> check.sourceReferences().stream().map(ref -> ref.subjectId())).distinct().sorted().toList(),
                     item.observation().provenance().sourceLocator().stream().toList(),
                     item.observation().observedAt(),
-                    mapping.mappingVersion(),
+                    normalizerVersion,
                     item.observation().validFrom().map(Instant::toEpochMilli).map(millis -> java.time.LocalDate.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC)).or(() -> Optional.empty()),
                     item.observation().validTo().map(Instant::toEpochMilli).map(millis -> java.time.LocalDate.ofInstant(Instant.ofEpochMilli(millis), ZoneOffset.UTC)).or(() -> Optional.empty()),
-                    Optional.empty(),
+jurisdiction.isBlank() ? Optional.empty() : Optional.of(jurisdiction),
                     mapping.outputDimension() == com.krishisaarthi.backend.schemes.pmkisan.evaluation.FactObservation.ObservationDimension.SUBSTANTIVE
                             ? com.krishisaarthi.backend.schemes.pmkisan.evaluation.FactObservation.ObservationDimension.SUBSTANTIVE
                             : mapping.outputDimension() == com.krishisaarthi.backend.schemes.pmkisan.evaluation.FactObservation.ObservationDimension.ADMINISTRATIVE
@@ -355,6 +480,9 @@ public final class EvidenceToFactNormalizer {
     }
 
     private record ConvertedObservation(EvidenceObservation observation, EvidenceToFactMapping.ConvertedFact converted) {
+        public List<String> reasons() {
+            return List.of();
+        }
     }
 
     public record NormalizationRequest(

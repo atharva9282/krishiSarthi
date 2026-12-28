@@ -8,10 +8,10 @@ import com.krishisaarthi.backend.schemes.pmkisan.evidence.ObservationContextStat
 import com.krishisaarthi.backend.schemes.pmkisan.rules.FactKey;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+/** A governed evidence-to-fact mapping definition. Existence does not imply usability. */
 public record EvidenceToFactMapping(
         String mappingId,
         String mappingVersion,
@@ -32,61 +32,105 @@ public record EvidenceToFactMapping(
         String applicabilityScope,
         LocalDate effectiveFrom,
         LocalDate effectiveTo,
-        boolean approved,
+        MappingLifecycle lifecycle,
         String approvalReference,
-        String lifecycle,
         LocalDate approvedAt,
-        String releaseReference,
-        String releaseVersion) {
+        MappingRelease release,
+        boolean available,
+        Optional<String> supersededBy,
+        Optional<LocalDate> revokedAt) {
 
     public EvidenceToFactMapping {
         require(mappingId, "mappingId");
         require(mappingVersion, "mappingVersion");
         require(sourceEvidenceType, "sourceEvidenceType");
-        requiredCheckIds = Set.copyOf(Objects.requireNonNull(requiredCheckIds, "requiredCheckIds"));
-        Objects.requireNonNull(requiredCheckStatus, "requiredCheckStatus");
-        allowedDimensions = Set.copyOf(Objects.requireNonNull(allowedDimensions, "allowedDimensions"));
-        Objects.requireNonNull(requiredJurisdiction, "requiredJurisdiction");
-        Objects.requireNonNull(outputFactKey, "outputFactKey");
-        Objects.requireNonNull(outputDimension, "outputDimension");
-        Objects.requireNonNull(conversion, "conversion");
+        requiredCheckIds = Set.copyOf(requireNonNull(requiredCheckIds, "requiredCheckIds"));
+        requireNonNull(requiredCheckStatus, "requiredCheckStatus");
+        allowedDimensions = Set.copyOf(requireNonNull(allowedDimensions, "allowedDimensions"));
+        if (requiredJurisdiction == null) {
+            requiredJurisdiction = Optional.empty();
+        }
+        if (requiresJurisdiction && requiredJurisdiction.isEmpty()) {
+            throw new IllegalArgumentException("requiresJurisdiction mapping requires a jurisdiction");
+        }
+        requireNonNull(outputFactKey, "outputFactKey");
+        requireNonNull(outputDimension, "outputDimension");
+        requireNonNull(conversion, "conversion");
         require(applicabilityScope, "applicabilityScope");
-        Objects.requireNonNull(effectiveFrom, "effectiveFrom");
-        Objects.requireNonNull(effectiveTo, "effectiveTo");
+        requireNonNull(effectiveFrom, "effectiveFrom");
+        requireNonNull(effectiveTo, "effectiveTo");
         if (effectiveTo.isBefore(effectiveFrom)) {
             throw new IllegalArgumentException("Invalid mapping effective period");
         }
-        require(lifecycle, "lifecycle");
-        Objects.requireNonNull(approvedAt, "approvedAt");
-        require(releaseReference, "releaseReference");
-        require(releaseVersion, "releaseVersion");
-        if (approved && (approvalReference == null || approvalReference.isBlank())) {
-            throw new IllegalArgumentException("Approved mapping requires an approval reference");
+        requireNonNull(lifecycle, "lifecycle");
+        if (lifecycle == MappingLifecycle.APPROVED || lifecycle == MappingLifecycle.ACTIVE) {
+            require(approvalReference, "approvalReference");
+            requireNonNull(approvedAt, "approvedAt");
+        } else {
+            if (approvalReference != null && approvalReference.isBlank()) {
+                approvalReference = null;
+            }
+        }
+        requireNonNull(release, "release");
+        if (supersededBy == null) {
+            supersededBy = Optional.empty();
+        }
+        if (revokedAt == null) {
+            revokedAt = Optional.empty();
+        }
+        if (lifecycle == MappingLifecycle.SUPERSEDED && supersededBy.isEmpty()) {
+            throw new IllegalArgumentException("SUPERSEDED mapping must reference the superseding version");
+        }
+        if (lifecycle == MappingLifecycle.REVOKED && revokedAt.isEmpty()) {
+            throw new IllegalArgumentException("REVOKED mapping must record a revocation date");
         }
     }
 
+    /** Whether this mapping may be used for normalization in the given context. */
     public boolean usable(NormalizationContext context) {
-        Objects.requireNonNull(context, "context");
-        if (!approved || !"ACTIVE".equals(lifecycle)) {
+        requireNonNull(context, "context");
+        if (lifecycle != MappingLifecycle.ACTIVE) {
             return false;
         }
-        if (approvalReference == null || approvalReference.isBlank()) {
+        if (!available) {
             return false;
         }
-        if (approvedAt.isAfter(context.assessmentDate())) {
+        if (!applicabilityScope.equals(context.scope())) {
             return false;
         }
-        if (context.assessmentDate().isBefore(effectiveFrom)
-                || context.assessmentDate().isAfter(effectiveTo)) {
+        if (supersededBy.isPresent()) {
             return false;
         }
-        if (releaseReference.isBlank() || releaseVersion.isBlank()) {
+        if (revokedAt.isPresent()) {
             return false;
         }
-        if (requiresJurisdiction() && requiredJurisdiction().filter(v -> !v.equals(context.jurisdiction())).isPresent()) {
+        LocalDate assessment = context.assessmentDate();
+        if (approvedAt.isAfter(assessment)) {
             return false;
         }
-        return context.pinnedMappingVersion().map(v -> v.equals(mappingVersion)).orElse(true);
+        if (assessment.isBefore(effectiveFrom) || assessment.isAfter(effectiveTo)) {
+            return false;
+        }
+        if (release.releaseReference().isBlank() || release.releaseVersion().isBlank()) {
+            return false;
+        }
+        if (context.pinnedReleaseReference().isPresent()
+                && !context.pinnedReleaseReference().get().equals(release.releaseReference())) {
+            return false;
+        }
+        return context.pinnedMappingVersion()
+                .map(v -> v.equals(mappingVersion))
+                .orElse(true);
+    }
+
+    /** Whether this mapping has been superseded by a newer version. */
+    public boolean isSuperseded() {
+        return lifecycle == MappingLifecycle.SUPERSEDED || supersededBy.isPresent();
+    }
+
+    /** Whether this mapping has been revoked. */
+    public boolean isRevoked() {
+        return lifecycle == MappingLifecycle.REVOKED || revokedAt.isPresent();
     }
 
     @FunctionalInterface
@@ -101,12 +145,19 @@ public record EvidenceToFactMapping(
             com.krishisaarthi.backend.schemes.pmkisan.domain.KnowledgeState state,
             java.util.Optional<Object> value) {
         public ConvertedFact {
-            Objects.requireNonNull(state, "state");
-            Objects.requireNonNull(value, "value");
+            requireNonNull(state, "state");
+            requireNonNull(value, "value");
             if ((state == com.krishisaarthi.backend.schemes.pmkisan.domain.KnowledgeState.KNOWN) != value.isPresent()) {
                 throw new IllegalArgumentException("Only a KNOWN converted fact may carry a value");
             }
         }
+    }
+
+    private static <T> T requireNonNull(T value, String name) {
+        if (value == null) {
+            throw new IllegalArgumentException(name + " is required");
+        }
+        return value;
     }
 
     private static void require(String value, String name) {
