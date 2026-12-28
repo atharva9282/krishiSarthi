@@ -141,11 +141,9 @@ The eight Stage 4D documents and `MEMBER_3_SESSION_HANDOFF.md` are preserved but
 
 ## Commit and push
 
-Pending at the time of writing; to be completed after this report is staged and committed with the authorized message:
+Implementation commit: `7a0037b` — `feat(member-3): add normalization governance and reproducibility`.
 
-`feat(member-3): add normalization governance and reproducibility`
-
-Push target: `origin feature/member-3-pm-kisan`.
+It was pushed to `origin/feature/member-3-pm-kisan` from baseline `bedad93` and verified remotely. This report was finalized in a follow-up documentation commit on the same branch; the branch head carries the task commit message. The commit contains only the 20 intended Stage 4E-B source, test, and report files. The eight Stage 4D documents and `MEMBER_3_SESSION_HANDOFF.md` were not staged or committed.
 
 ## Remaining blockers and limitations
 
