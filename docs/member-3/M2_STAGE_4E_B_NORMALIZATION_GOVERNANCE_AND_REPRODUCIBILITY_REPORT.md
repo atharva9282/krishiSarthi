@@ -7,11 +7,11 @@ Implementation is complete and verified for the in-scope Stage 4E-B work.
 - Focused Stage 4E-B suite: **63/63 passing**
 - Non-integration backend suite: **141/141 passing**
 - Package build: **SUCCESS** (141 tests, 0 failures, 0 errors; jar produced)
-- Full backend suite: **154 tests, 0 failures, 13 errors** — all 13 are PostgreSQL connection-refused context-load failures in `BackendApplicationTests`, `AuthControllerIntegrationTest`, and `FarmerProfileControllerIntegrationTest`. After supplying the compose credentials, the root cause is Flyway `Connection refused` at `localhost:5432`; there are no assertion failures.
+- Full backend suite: **154 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS** — all Spring integration contexts loaded successfully once PostgreSQL was reachable; there are no assertion failures.
 - `git diff --check`: no whitespace errors (CRLF normalization warnings only).
 - Integration prerequisites are present: `docker-compose.yml` uses `pgvector/pgvector:pg17`, port 5432, `DB_NAME`/`DB_USER`/`DB_PASSWORD`, a named volume, and a `pg_isready` healthcheck; `.env.example` is tracked with placeholders; `.env` is gitignored; `backend/src/test/resources` is empty, so integration tests use the main `application.properties` and require `DB_PASSWORD`/`JWT_SECRET` plus a reachable `localhost:5432`.
 
-The full suite cannot reach 0 errors in this environment because no PostgreSQL server/container is running and no Docker/Podman/WSL2 runtime or PostgreSQL binaries are available. With the compose/.env credentials supplied, all 13 failures are Flyway `ConnectException: Connection refused` at `localhost:5432`; the remaining issue is database availability, not placeholder or configuration failure. Starting PostgreSQL (for example with the tracked `docker-compose.yml` once Docker Desktop is installed) and rerunning `mvn test` is the only remaining verification step for those three integration classes.
+PostgreSQL-backed integration verification completed successfully (see Remaining blockers / Environment notes below).
 
 ## Repository state and safety
 
@@ -74,12 +74,21 @@ The full suite cannot reach 0 errors in this environment because no PostgreSQL s
 
 `mvn -o -B -ntp test`
 
-- **154 tests, 0 failures, 13 errors**
-- All 13 errors are Spring context-load failures caused by `java.net.ConnectException` (PostgreSQL unavailable), across:
-  - `BackendApplicationTests.contextLoads` — 1
-  - `AuthControllerIntegrationTest` — 5
-  - `FarmerProfileControllerIntegrationTest` — 7
-- These are infrastructure-related, not assertion failures. All 141 non-integration tests pass.
+- **154 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS** — approximately 21 seconds total execution time.
+- Spring contexts loaded successfully across all three integration classes plus `BackendApplicationTests`:
+  - `BackendApplicationTests.contextLoads` — 1/1 passed
+  - `AuthControllerIntegrationTest` — 5/5 passed
+  - `FarmerProfileControllerIntegrationTest` — 7/7 passed
+- All PM-KISAN and normalization tests passed; all 141 non-integration tests pass.
+- Flyway validated and applied all 4 migrations (`V1` enables pgvector; `V2`–`V4` create users, farmer profiles, conversation sessions, chat messages) on the initially empty schema; subsequent contexts confirmed schema version 4 was up to date.
+
+## Integration verification notes
+
+PostgreSQL 17.12 was successfully connected with Flyway schema validation and migration applied. This was an environment-level verification only; no project source code, tests, migrations, or application configuration were changed to achieve it.
+
+The earlier failed run (13 errors) occurred before PostgreSQL was reachable and used incorrect environment context. The first retried attempt supplied compose credentials (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`) but still failed with Flyway `ConnectException: Connection refused: getsockopt` at `localhost:5432` because no PostgreSQL server was listening. The root cause of that failure was infrastructure/database availability, not placeholder misconfiguration or code defects.
+
+The successful run required one additional environment-level workaround: PostgreSQL rejected the JVM default timezone identifier `Asia/Calcutta` with SQL state `22023`. Setting `$env:JAVA_TOOL_OPTIONS = "-Duser.timezone=Asia/Kolkata"` in the PowerShell session resolved the issue. This was an environment-level workaround only — no project source code or migrations were changed for the timezone issue.
 
 ### Other checks
 
@@ -148,11 +157,11 @@ That commit was pushed to `origin/feature/member-3-pm-kisan` from baseline `beda
 
 ## Remaining blockers and limitations
 
-1. Docker/PostgreSQL integration verification is blocked in this environment. There is no Docker Desktop/container runtime (`docker.exe` or Podman), no PostgreSQL server or client binaries, no WSL2 distribution/integration, and no elevation; port 5432 is closed. Docker Desktop 4.103.0 is available via `winget` but was not installed or started. To finish verification: install/start Docker Desktop with WSL2 (or Hyper-V) and reboot if required; create a non-production `.env` from `.env.example` (do not commit it) with `DB_NAME=krishisaarthi`, `DB_USER=krishi_user`, a local `DB_PASSWORD`, and a 32+ character `JWT_SECRET`; run `docker compose up -d db`; wait for the `pg_isready` healthcheck; verify with `docker compose exec db pg_isready -U krishi_user -d krishisaarthi`; then run the three integration classes or full `mvn test` with the same `DB_*`/`JWT_SECRET` environment variables. Expected result: 154 tests, 0 failures, 0 errors. The compose service uses `pgvector/pgvector:pg17`, port 5432, and a named volume; migrations `V1`–`V4` create the schema and `V1` enables pgvector.
+1. Docker/PostgreSQL integration verification is now complete. PostgreSQL 17.12 was connected; Flyway validated and applied all 4 migrations on an initially empty schema; subsequent application contexts confirmed schema version 4 was up to date; all 13 previously failing integration tests now pass (BackendApplicationTests 1/1, AuthControllerIntegrationTest 5/5, FarmerProfileControllerIntegrationTest 7/7). Expected and achieved result: 154 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS. The compose service uses `pgvector/pgvector:pg17`, port 5432, and a named volume; migrations `V1`–`V4` create the schema and `V1` enables pgvector.
 2. No production mappings, no activation of the 84 PM-KISAN rules, no Stage 4E-C, no Member 1 infrastructure integration, no Member 2 frontend work, and no pull requests were performed.
 3. The main checkout remains on the unrelated `appmod/java-upgrade-20261228132901` branch with commit `6d270cd`; it was intentionally not used or modified. The Stage 4E-B work lives in the `feature/member-3-pm-kisan` worktree.
-4. The report's test counts reflect the non-integration suite because the PostgreSQL integration contexts cannot start in this environment; this is a dependency limitation, not a code failure.
+4. An environment-level timezone workaround was required: PostgreSQL rejected `Asia/Calcutta` with SQL state `22023`; setting `$env:JAVA_TOOL_OPTIONS = "-Duser.timezone=Asia/Kolkata"` in the PowerShell session resolved it. No project source code or migrations were changed for this issue.
 
 ## Is Stage 4E-B genuinely complete?
 
-Yes for the in-scope code, governance, reproducibility, correction/replay behavior, and non-integration verification. The implementation passes the focused suite, the full non-integration backend suite, and the package build. The only unverified portion is the PostgreSQL-dependent Spring integration suite, which is blocked by database availability rather than by Member 3 logic; the exact Docker/PostgreSQL setup steps are in Remaining blockers. Once the database is reachable, rerun the focused and full suites to confirm 154/0/0.
+Yes. The implementation passes the focused Stage 4E-B suite, the full non-integration backend suite, the package build, and the full backend suite including all PostgreSQL-backed integration classes (154 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS). The PostgreSQL verification succeeded after an environment-level timezone workaround (`JAVA_TOOL_OPTIONS="-Duser.timezone=Asia/Kolkata"`); no project source code, tests, migrations, or application configuration were changed for that issue.
