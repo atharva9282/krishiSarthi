@@ -5,6 +5,7 @@ import com.krishisaarthi.backend.schemes.pmkisan.domain.KnowledgeState;
 import com.krishisaarthi.backend.schemes.pmkisan.evaluation.FactObservation;
 import com.krishisaarthi.backend.schemes.pmkisan.evidence.EvidenceAvailability;
 import com.krishisaarthi.backend.schemes.pmkisan.evidence.EvidenceCheckStatus;
+import com.krishisaarthi.backend.schemes.pmkisan.evidence.EvidenceDimension;
 import com.krishisaarthi.backend.schemes.pmkisan.evidence.EvidenceObservation;
 import com.krishisaarthi.backend.schemes.pmkisan.evidence.FreshnessAssessment;
 import com.krishisaarthi.backend.schemes.pmkisan.evidence.FreshnessStatus;
@@ -175,6 +176,9 @@ public final class EvidenceToFactNormalizer {
         }
 
         EvidenceToFactMapping mapping = applicableMappings.get(0);
+        if (isInvalidSubstantiveOutputMapping(mapping)) {
+            return blockedInvalidMappingResult(factKey, mapping, context);
+        }
         List<EvidenceObservation> orderedObservations = observations.stream()
                 .filter(observation -> observation == null
                         || mapping.allowedDimensions().isEmpty()
@@ -317,6 +321,33 @@ public final class EvidenceToFactNormalizer {
         }
         return observations.stream()
                 .anyMatch(observation -> observation != null && mapping.allowedDimensions().contains(observation.dimension()));
+    }
+
+    private static boolean isInvalidSubstantiveOutputMapping(EvidenceToFactMapping mapping) {
+        if (mapping.outputDimension() != FactObservation.ObservationDimension.SUBSTANTIVE) {
+            return false;
+        }
+        return mapping.allowedDimensions().isEmpty()
+                || mapping.allowedDimensions().stream()
+                        .anyMatch(dimension -> dimension != EvidenceDimension.SUBSTANTIVE);
+    }
+
+    private NormalizationResult blockedInvalidMappingResult(
+            FactKey factKey,
+            EvidenceToFactMapping mapping,
+            NormalizationContext context) {
+        return new NormalizationResult(
+                NormalizationStatus.BLOCKED,
+                factKey,
+                List.of(),
+                List.of("INVALID_MAPPING_DIMENSION"),
+                List.of("Mapping " + mapping.mappingId() + " has a SUBSTANTIVE output with empty or non-substantive allowed dimensions"),
+                context.pinnedMappingVersion().orElse(mapping.mappingVersion()),
+                context.pinnedReleaseReference().orElse(mapping.release().releaseReference()),
+                List.of(),
+                List.of(),
+                List.of(),
+                false);
     }
 
     private NormalizationStatus requirementStatus(

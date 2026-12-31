@@ -1,5 +1,8 @@
 package com.krishisaarthi.backend.schemes.pmkisan.normalization;
 
+import com.krishisaarthi.backend.schemes.pmkisan.evidence.EvidenceDimension;
+import com.krishisaarthi.backend.schemes.pmkisan.evaluation.FactObservation;
+
 /** Governance validation and lifecycle transitions for evidence-to-fact mappings. */
 public final class MappingGovernance {
 
@@ -13,9 +16,21 @@ public final class MappingGovernance {
         return mapping;
     }
 
+    private static boolean hasInvalidSubstantiveOutputDimension(EvidenceToFactMapping mapping) {
+        if (mapping.outputDimension() != FactObservation.ObservationDimension.SUBSTANTIVE) {
+            return false;
+        }
+        return mapping.allowedDimensions().isEmpty()
+                || mapping.allowedDimensions().stream()
+                        .anyMatch(dimension -> dimension != EvidenceDimension.SUBSTANTIVE);
+    }
+
     /** Structural validity: all required fields present and internally consistent. */
     public boolean isStructurallyValid(EvidenceToFactMapping mapping) {
         requireMapping(mapping);
+        if (hasInvalidSubstantiveOutputDimension(mapping)) {
+            return false;
+        }
         try {
             mapping.mappingId();
             mapping.mappingVersion();
