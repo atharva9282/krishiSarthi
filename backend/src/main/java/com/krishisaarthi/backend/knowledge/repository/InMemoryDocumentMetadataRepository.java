@@ -1,6 +1,7 @@
 package com.krishisaarthi.backend.knowledge.repository;
 
 import com.krishisaarthi.backend.knowledge.model.DocumentMetadata;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 
 import java.util.Comparator;
@@ -17,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * adapter once database persistence is enabled.
  */
 @Repository
+@Profile("in-memory")
 public class InMemoryDocumentMetadataRepository implements DocumentMetadataRepository {
 
     private final Map<String, DocumentMetadata> documentsById = new ConcurrentHashMap<>();

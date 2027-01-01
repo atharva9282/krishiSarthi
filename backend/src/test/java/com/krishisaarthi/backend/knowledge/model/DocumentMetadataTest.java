@@ -8,6 +8,7 @@ import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,7 +30,48 @@ class DocumentMetadataTest {
         assertEquals(KnowledgeSource.PM_KISAN, KnowledgeSource.fromValue("PM-KISAN"));
         assertEquals(KnowledgeSource.PM_KISAN, KnowledgeSource.fromValue("PM_KISAN"));
         assertEquals(KnowledgeSource.PMFBY, KnowledgeSource.fromValue("pmfby"));
+        assertEquals(KnowledgeSource.MOAFW, KnowledgeSource.fromValue("MOAFW"));
+        assertEquals(KnowledgeSource.MOAFW, KnowledgeSource.fromValue("MoA&FW"));
         assertThrows(IllegalArgumentException.class, () -> KnowledgeSource.fromValue("RANDOM_BLOG"));
+    }
+
+    @Test
+    void allowsNullableSourceUrlAndPublicationDateForLocalDocuments() {
+        LocalDate verified = LocalDate.of(2026, 12, 30);
+        DocumentMetadata localDoc = new DocumentMetadata(
+                "sca-2025-26",
+                "Special Central Assistance (SCA) to States for Capital Investment 2025-26 — Guidelines for Incentives for Digital Public Infrastructure for Agriculture (Agri Stack)",
+                KnowledgeSource.MOAFW,
+                null,
+                "Digital Agriculture / Agri Stack",
+                Language.ENGLISH,
+                null,
+                verified,
+                "2025-26",
+                true,
+                "checksum",
+                0,
+                Instant.now()
+        );
+
+        assertNull(localDoc.officialSourceUrl());
+        assertNull(localDoc.publicationDate());
+        assertEquals("MoA&FW", localDoc.sourceName());
+        assertTrue(localDoc.hasCompleteCitationMetadata());
+        assertTrue(localDoc.isEligibleForCitation(verified));
+
+        DocumentMetadata blankUrlDoc = new DocumentMetadata(
+                "sca-blank", "Title", KnowledgeSource.MOAFW, "   ",
+                "Digital Agriculture / Agri Stack", Language.ENGLISH,
+                null, verified, "2025-26", true, "checksum", 0, Instant.now()
+        );
+        assertNull(blankUrlDoc.officialSourceUrl());
+
+        assertThrows(IllegalArgumentException.class, () -> new DocumentMetadata(
+                "bad-url", "Title", KnowledgeSource.MOAFW, "ftp://invalid.example",
+                "Digital Agriculture / Agri Stack", Language.ENGLISH,
+                null, verified, "2025-26", true, "checksum", 0, Instant.now()
+        ));
     }
 
     @Test

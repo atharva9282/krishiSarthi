@@ -13,10 +13,10 @@ import java.time.LocalDate;
  * @param documentId unique document identifier
  * @param title official document title
  * @param source verified official agency ({@link KnowledgeSource})
- * @param officialSourceUrl authoritative HTTP/HTTPS source URL supplied by the uploader
+ * @param officialSourceUrl optional authoritative HTTP/HTTPS source URL ({@code null} allowed for local documents)
  * @param category agricultural domain or scheme category
  * @param language document language
- * @param publicationDate official publication date
+ * @param publicationDate optional official publication date ({@code null} when unknown)
  * @param lastVerifiedDate date on which document currency was last verified
  * @param documentVersion version or circular number
  * @param active whether the document is active for retrieval and citations
@@ -49,7 +49,7 @@ public record DocumentMetadata(
         if (source == null) {
             throw new IllegalArgumentException("Knowledge source must not be null");
         }
-        if (!isValidHttpUrl(officialSourceUrl)) {
+        if (officialSourceUrl != null && !officialSourceUrl.isBlank() && !isValidHttpUrl(officialSourceUrl)) {
             throw new IllegalArgumentException("Official source URL must be a valid HTTP/HTTPS URL");
         }
         if (category == null || category.isBlank()) {
@@ -58,13 +58,10 @@ public record DocumentMetadata(
         if (language == null) {
             throw new IllegalArgumentException("Language must not be null");
         }
-        if (publicationDate == null) {
-            throw new IllegalArgumentException("Publication date must not be null");
-        }
         if (lastVerifiedDate == null) {
             throw new IllegalArgumentException("Last verified date must not be null");
         }
-        if (lastVerifiedDate.isBefore(publicationDate)) {
+        if (publicationDate != null && lastVerifiedDate.isBefore(publicationDate)) {
             throw new IllegalArgumentException("Last verified date cannot be earlier than publication date");
         }
         if (documentVersion == null || documentVersion.isBlank()) {
@@ -75,7 +72,9 @@ public record DocumentMetadata(
         }
         documentId = documentId.strip();
         title = title.strip();
-        officialSourceUrl = officialSourceUrl.strip();
+        officialSourceUrl = (officialSourceUrl == null || officialSourceUrl.isBlank())
+                ? null
+                : officialSourceUrl.strip();
         category = category.strip();
         documentVersion = documentVersion.strip();
         contentChecksum = contentChecksum == null ? "" : contentChecksum.strip();
@@ -92,9 +91,9 @@ public record DocumentMetadata(
         return !documentId.isBlank()
                 && !title.isBlank()
                 && source != null
-                && isValidHttpUrl(officialSourceUrl)
+                && (officialSourceUrl == null || isValidHttpUrl(officialSourceUrl))
                 && lastVerifiedDate != null
-                && !lastVerifiedDate.isBefore(publicationDate);
+                && (publicationDate == null || !lastVerifiedDate.isBefore(publicationDate));
     }
 
     /**

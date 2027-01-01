@@ -9,7 +9,8 @@ public enum KnowledgeSource {
     ICAR("ICAR"),
     IMD("IMD"),
     PM_KISAN("PM-KISAN"),
-    PMFBY("PMFBY");
+    PMFBY("PMFBY"),
+    MOAFW("MoA&FW");
 
     private final String displayName;
 
@@ -38,7 +39,7 @@ public enum KnowledgeSource {
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Unsupported or unverified knowledge source '" + value.strip()
-                                + "'. Supported sources: ICAR, IMD, PM-KISAN, PMFBY"
+                                + "'. Supported sources: ICAR, IMD, PM-KISAN, PMFBY, MoA&FW"
                 ));
     }
 }
