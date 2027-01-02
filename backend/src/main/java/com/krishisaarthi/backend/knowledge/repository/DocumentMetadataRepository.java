@@ -15,9 +15,17 @@ public interface DocumentMetadataRepository {
 
     DocumentMetadata save(DocumentMetadata metadata);
 
+    default DocumentMetadata saveWithContent(DocumentMetadata metadata, String originalFilename, byte[] fileContent) {
+        return save(metadata);
+    }
+
     Optional<DocumentMetadata> findById(String documentId);
 
     Optional<DocumentMetadata> findActiveByChecksum(String checksum);
+
+    default Optional<byte[]> findFileContentById(String documentId) {
+        return Optional.empty();
+    }
 
     List<DocumentMetadata> findAll();
 

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -172,6 +173,47 @@ class RagRetrievalServiceTest {
         assertEquals(0, result.filteredOutCount());
         assertEquals(0.8, result.topSimilarityScore(), 1e-6);
         assertEquals("PM-KISAN Guide", result.validChunks().get(0).chunk().metadata().title());
+    }
+
+    @Test
+    void supportsUnfilteredTopKOverrideAndPreservesDescendingRanking() {
+        DocumentMetadata doc = metadata(
+                "doc-rank", "Agri Stack Guide", "https://moafw.gov.in/agristack",
+                LocalDate.of(2025, 6, 1), true
+        );
+        metadataRepository.save(doc);
+        vectorStoreRepository.upsertDocumentChunks("doc-rank", List.of(
+                new VectorChunkRecord("doc-rank:0", doc, 0, 1, "Low", "Low match", new float[]{0.3f, 0.953939f}),
+                new VectorChunkRecord("doc-rank:1", doc, 1, 2, "High", "High match", new float[]{1.0f, 0.0f}),
+                new VectorChunkRecord("doc-rank:2", doc, 2, 3, "Mid", "Mid match", new float[]{0.6f, 0.8f})
+        ));
+        when(embeddingModel.embed("agri stack")).thenReturn(new float[]{1.0f, 0.0f});
+
+        RetrievalResult unfilteredTop2 = retrievalService.retrieve("agri stack", 2, -1.0);
+        assertEquals(2, unfilteredTop2.validChunks().size());
+        assertEquals("doc-rank:1", unfilteredTop2.validChunks().get(0).chunk().chunkId());
+        assertEquals(2, unfilteredTop2.validChunks().get(0).chunk().pageNumber());
+        assertEquals(1.0, unfilteredTop2.validChunks().get(0).similarityScore(), 1e-6);
+        assertEquals("doc-rank:2", unfilteredTop2.validChunks().get(1).chunk().chunkId());
+        assertEquals(3, unfilteredTop2.validChunks().get(1).chunk().pageNumber());
+        assertEquals(0.6, unfilteredTop2.validChunks().get(1).similarityScore(), 1e-5);
+        assertTrue(unfilteredTop2.validChunks().get(1).similarityScore() < 0.65);
+
+        RetrievalResult defaultFiltered = retrievalService.retrieve("agri stack");
+        assertEquals(1, defaultFiltered.validChunks().size());
+        assertEquals("doc-rank:1", defaultFiltered.validChunks().get(0).chunk().chunkId());
+    }
+
+    @Test
+    void returnsEmptyResultForEmptyKnowledgeBaseAndRejectsInvalidInputs() {
+        RetrievalResult empty = retrievalService.retrieve("any question", 5, -1.0);
+        assertTrue(empty.knowledgeBaseEmpty());
+        assertTrue(empty.validChunks().isEmpty());
+
+        assertThrows(IllegalArgumentException.class, () -> retrievalService.retrieve("   "));
+        assertThrows(IllegalArgumentException.class, () -> retrievalService.retrieve("valid", 0, -1.0));
+        assertThrows(IllegalArgumentException.class, () -> retrievalService.retrieve("valid", 5, 1.5));
+        assertThrows(IllegalArgumentException.class, () -> retrievalService.retrieve("valid", 5, Double.NaN));
     }
 
     private DocumentMetadata metadata(

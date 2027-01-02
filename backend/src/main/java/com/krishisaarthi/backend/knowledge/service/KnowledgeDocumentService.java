@@ -12,7 +12,9 @@ import com.krishisaarthi.backend.knowledge.model.KnowledgeSource;
 import com.krishisaarthi.backend.knowledge.model.Language;
 import com.krishisaarthi.backend.knowledge.repository.DocumentMetadataRepository;
 import com.krishisaarthi.backend.knowledge.storage.VectorStoreRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -39,6 +41,7 @@ public class KnowledgeDocumentService {
     private final EmbeddingService embeddingService;
     private final DocumentMetadataRepository metadataRepository;
     private final VectorStoreRepository vectorStoreRepository;
+    private final TransactionTemplate transactionTemplate;
 
     public KnowledgeDocumentService(
             DocumentIngestionService documentIngestionService,
@@ -46,10 +49,22 @@ public class KnowledgeDocumentService {
             DocumentMetadataRepository metadataRepository,
             VectorStoreRepository vectorStoreRepository
     ) {
+        this(documentIngestionService, embeddingService, metadataRepository, vectorStoreRepository, null);
+    }
+
+    @Autowired
+    public KnowledgeDocumentService(
+            DocumentIngestionService documentIngestionService,
+            EmbeddingService embeddingService,
+            DocumentMetadataRepository metadataRepository,
+            VectorStoreRepository vectorStoreRepository,
+            @Autowired(required = false) TransactionTemplate transactionTemplate
+    ) {
         this.documentIngestionService = documentIngestionService;
         this.embeddingService = embeddingService;
         this.metadataRepository = metadataRepository;
         this.vectorStoreRepository = vectorStoreRepository;
+        this.transactionTemplate = transactionTemplate;
     }
 
     /**
@@ -129,8 +144,15 @@ public class KnowledgeDocumentService {
             ));
         }
 
-        vectorStoreRepository.upsertDocumentChunks(documentId, vectorRecords);
-        metadataRepository.save(finalMetadata);
+        Runnable persistAction = () -> {
+            metadataRepository.saveWithContent(finalMetadata, fileName.strip(), pdfBytes);
+            vectorStoreRepository.upsertDocumentChunks(documentId, vectorRecords);
+        };
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(status -> persistAction.run());
+        } else {
+            persistAction.run();
+        }
 
         return new IngestDocumentResponse(
                 DocumentSummaryDto.fromMetadata(finalMetadata),
