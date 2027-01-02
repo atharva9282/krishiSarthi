@@ -4,6 +4,7 @@ import com.krishisaarthi.backend.knowledge.dto.RetrievedChunk;
 import com.krishisaarthi.backend.knowledge.dto.VectorChunkRecord;
 import com.krishisaarthi.backend.knowledge.dto.VectorSearchQuery;
 import com.krishisaarthi.backend.knowledge.model.DocumentMetadata;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * PostgreSQL/pgvector implementation of {@link VectorStoreRepository} when PostgreSQL is ready.
  */
 @Repository
+@Profile("in-memory")
 public class InMemoryVectorStoreRepository implements VectorStoreRepository {
 
     private final Map<String, List<VectorChunkRecord>> chunksByDocumentId = new HashMap<>();

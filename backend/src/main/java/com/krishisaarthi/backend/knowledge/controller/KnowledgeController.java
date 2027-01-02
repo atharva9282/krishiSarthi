@@ -54,10 +54,10 @@ public class KnowledgeController {
             @RequestParam(required = false) String documentId,
             @RequestParam String title,
             @RequestParam String sourceName,
-            @RequestParam String officialSourceUrl,
+            @RequestParam(required = false) String officialSourceUrl,
             @RequestParam String category,
             @RequestParam String language,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate publicationDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate publicationDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate lastVerifiedDate,
             @RequestParam String documentVersion,
             @RequestParam(defaultValue = "true") boolean active

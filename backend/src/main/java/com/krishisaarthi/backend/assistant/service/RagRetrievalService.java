@@ -52,17 +52,34 @@ public class RagRetrievalService {
     }
 
     public RetrievalResult retrieve(String question) {
+        return retrieve(question, topK, minSimilarityThreshold);
+    }
+
+    /**
+     * Retrieves top-{@code requestedTopK} active, citation-eligible chunks meeting
+     * {@code requestedMinSimilarity} using cosine similarity. Allows debug inspection
+     * tooling to request unfiltered rankings (e.g. {@code -1.0}) without duplicating logic.
+     */
+    public RetrievalResult retrieve(String question, int requestedTopK, double requestedMinSimilarity) {
         if (question == null || question.isBlank()) {
             throw new IllegalArgumentException("Question must not be null or blank");
         }
+        if (requestedTopK <= 0) {
+            throw new IllegalArgumentException("RAG top-K must be positive");
+        }
+        if (!Double.isFinite(requestedMinSimilarity)
+                || requestedMinSimilarity < -1.0
+                || requestedMinSimilarity > 1.0) {
+            throw new IllegalArgumentException("RAG similarity threshold must be within [-1.0, 1.0]");
+        }
 
         if (vectorStoreRepository.countAll() == 0) {
-            return new RetrievalResult(List.of(), 0, 0, 0.0, minSimilarityThreshold, true);
+            return new RetrievalResult(List.of(), 0, 0, 0.0, requestedMinSimilarity, true);
         }
 
         float[] queryEmbedding = embeddingService.embedQuery(question);
         VectorSearchQuery query = new VectorSearchQuery(
-                queryEmbedding, topK, minSimilarityThreshold, true, null, null
+                queryEmbedding, requestedTopK, requestedMinSimilarity, true, null, null
         );
         List<RetrievedChunk> candidates = vectorStoreRepository.similaritySearch(query);
 
@@ -91,7 +108,7 @@ public class RagRetrievalService {
                 candidates.size(),
                 filteredOut,
                 topScore,
-                minSimilarityThreshold,
+                requestedMinSimilarity,
                 false
         );
     }
